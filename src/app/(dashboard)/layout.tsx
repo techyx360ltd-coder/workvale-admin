@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { DashboardStatsShell } from "@/components/dashboard/dashboard-stats-shell";
 import { Sidebar } from "@/components/dashboard/sidebar";
 
@@ -14,7 +15,11 @@ export default function DashboardLayout({
         <div className="sticky top-0 hidden h-screen shrink-0 overflow-hidden lg:block">
           <Sidebar />
         </div>
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="min-w-0 flex-1">
+          {/* Cache Components: pages that read the current time (relative
+              timestamps, "last 7 days" filters) render in the browser. */}
+          <Suspense fallback={null}>{children}</Suspense>
+        </div>
       </div>
     </DashboardStatsShell>
   );
