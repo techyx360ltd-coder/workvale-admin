@@ -226,6 +226,8 @@ export function AddCompanyWizard({
 
   async function createCompany(event?: FormEvent) {
     event?.preventDefault();
+    // Only the final step may create the company (and send the admin invite).
+    if (step !== 5) return;
     const error = validateStep(1) || validateStep(2) || validateStep(3);
     if (error) {
       toast.error("Cannot create company", error);
@@ -531,7 +533,23 @@ export function AddCompanyWizard({
                     label="Subscription Plan"
                     required
                     value={form.subscriptionPlan}
-                    onChange={(v) => updateField(setForm, "subscriptionPlan", v)}
+                    onChange={(v) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        subscriptionPlan: v,
+                        ...(v === "Free Trial"
+                          ? {
+                              initialSubscriptionStatus: "Trial",
+                              trialPeriod:
+                                prev.trialPeriod === "No trial"
+                                  ? "14 days"
+                                  : prev.trialPeriod,
+                              employeeAllowance:
+                                prev.employeeAllowance || "10",
+                            }
+                          : {}),
+                      }))
+                    }
                     options={subscriptionPlanOptions}
                     placeholder="Select subscription plan"
                   />
@@ -796,6 +814,7 @@ export function AddCompanyWizard({
               </button>
               {step < 5 ? (
                 <button
+                  key="wizard-continue"
                   type="button"
                   onClick={goNext}
                   className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
@@ -804,6 +823,7 @@ export function AddCompanyWizard({
                 </button>
               ) : (
                 <button
+                  key="wizard-submit"
                   type="submit"
                   disabled={submitting}
                   className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-70"

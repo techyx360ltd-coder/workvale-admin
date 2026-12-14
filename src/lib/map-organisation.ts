@@ -54,6 +54,7 @@ function mapPlan(
   plan: ApiOrganisationSubscriptionPlan | null,
 ): SubscriptionPlan {
   const labels: Record<ApiOrganisationSubscriptionPlan, SubscriptionPlan> = {
+    "free-trial": "Free Trial",
     starter: "Starter",
     growth: "Growth",
     professional: "Professional",
@@ -123,6 +124,7 @@ function mapFormPlan(
   value: string,
 ): ApiOrganisationSubscriptionPlan | undefined {
   const map: Record<string, ApiOrganisationSubscriptionPlan> = {
+    "Free Trial": "free-trial",
     Starter: "starter",
     Growth: "growth",
     Professional: "professional",
@@ -202,6 +204,7 @@ export function mapOrganisationToAddCompanyForm(
 ): AddCompanyFormState {
   const draft = organisation.draftMeta;
   const planLabels: Record<string, string> = {
+    "free-trial": "Free Trial",
     starter: "Starter",
     growth: "Growth",
     professional: "Professional",

@@ -1,6 +1,11 @@
 export type AccountStatus = "Active" | "Inactive" | "Suspended" | "Draft";
 export type VerificationStatus = "Verified" | "Pending" | "Rejected" | "Unverified";
-export type SubscriptionPlan = "Starter" | "Growth" | "Professional" | "Enterprise";
+export type SubscriptionPlan =
+  | "Free Trial"
+  | "Starter"
+  | "Growth"
+  | "Professional"
+  | "Enterprise";
 export type SubscriptionStatus = "Active" | "Past due" | "Cancelled" | "Trial";
 
 export type CompanyRecord = {

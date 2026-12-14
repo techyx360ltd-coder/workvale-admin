@@ -337,6 +337,7 @@ export type ApiOrganisationVerificationStatus =
   | "additional_info_required";
 
 export type ApiOrganisationSubscriptionPlan =
+  | "free-trial"
   | "starter"
   | "growth"
   | "professional"

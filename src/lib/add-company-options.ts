@@ -32,6 +32,7 @@ export const trialPeriodOptions = [
 ] as const;
 
 export const subscriptionPlanOptions = [
+  "Free Trial",
   "Starter",
   "Growth",
   "Professional",

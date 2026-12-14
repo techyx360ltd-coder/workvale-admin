@@ -393,6 +393,7 @@ export function CompaniesPage() {
               onChange={(v) => setPlan(v as SubscriptionPlan | "all")}
               options={[
                 { value: "all", label: "All plans" },
+                { value: "Free Trial", label: "Free Trial" },
                 { value: "Starter", label: "Starter" },
                 { value: "Growth", label: "Growth" },
                 { value: "Professional", label: "Professional" },

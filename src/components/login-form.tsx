@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { ADMIN_TOKEN_KEY, loginRequest } from "@/lib/api";
@@ -111,15 +110,6 @@ export function LoginForm() {
             </button>
           </span>
         </label>
-      </div>
-
-      <div className="mt-3 flex justify-end">
-        <Link
-          href="#"
-          className="text-sm font-bold text-slate transition hover:text-primary"
-        >
-          Forgot password?
-        </Link>
       </div>
 
       <button
