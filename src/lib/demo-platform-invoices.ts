@@ -265,7 +265,7 @@ const companyById = Object.fromEntries(
 );
 
 export const demoPlatformInvoices: PlatformInvoiceRecord[] = seeds
-  .map((seed, index) => {
+  .map((seed, index): PlatformInvoiceRecord | null => {
     const company = companyById[seed.companyId];
     if (!company) return null;
 

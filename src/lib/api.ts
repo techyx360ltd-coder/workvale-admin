@@ -138,7 +138,7 @@ export async function loginRequest(
   if (!response.ok) {
     throw new Error(
       extractErrorMessage(
-        data,
+        data as ApiErrorBody | null,
         "Unable to log in. Check your email and password.",
       ),
     );

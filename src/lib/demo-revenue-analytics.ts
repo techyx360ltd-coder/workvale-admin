@@ -187,7 +187,7 @@ export function getTopRevenueCompanies(): TopRevenueCompany[] {
   }
 
   return demoCompanySubscriptions
-    .map((sub) => {
+    .map((sub): TopRevenueCompany | null => {
       const company = demoCompanies.find((c) => c.id === sub.companyId);
       if (!company) return null;
       return {

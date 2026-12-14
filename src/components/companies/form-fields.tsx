@@ -97,6 +97,8 @@ export function FieldSelect({
   searchable,
   searchPlaceholder,
 }: {
+  /** Accepted for parity with FieldInput; CustomSelect has no input to bind. */
+  id?: string;
   label: string;
   required?: boolean;
   value: string;
@@ -129,15 +131,17 @@ export function SectionIntro({
   title,
   description,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description: string;
 }) {
   return (
     <div className="mb-6">
-      <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
-        {eyebrow}
-      </p>
+      {eyebrow ? (
+        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+          {eyebrow}
+        </p>
+      ) : null}
       <h2 className="mt-1 text-xl font-semibold text-navy">{title}</h2>
       <p className="mt-1.5 text-sm text-muted">{description}</p>
     </div>
