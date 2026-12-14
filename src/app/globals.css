@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+:root {
+  /* WorkVale brand */
+  --navy: #051c3d;
+  --green: #08bb1e;
+  --slate: #59697f;
+  --white: #ffffff;
+
+  --background: #e8edf3;
+  --foreground: #051c3d;
+  --surface: #f7f7f8;
+  --card: #ffffff;
+  --card-muted: #f5f7fa;
+  --primary: #08bb1e;
+  --primary-hover: #079e1a;
+  --primary-soft: #08bb1e;
+  /* Keep accent aliases pointed at primary (no blue theme) */
+  --accent: #08bb1e;
+  --accent-soft: #e8f9ea;
+  --warning: #ff9500;
+  --danger: #ff3b30;
+  --border: #e6e7ee;
+  --input: #ffffff;
+  --muted: #8c8ea4;
+  --ring: #08bb1e;
+  --hero-scrim: rgba(5, 28, 61, 0.55);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-navy: var(--navy);
+  --color-green: var(--green);
+  --color-slate: var(--slate);
+  --color-card: var(--card);
+  --color-card-muted: var(--card-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-sora);
+  --font-display: var(--font-syne);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  /* Platform-wide type scale (Tailwind rem units follow this) */
+  font-size: 14px;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sora), sans-serif;
+  font-size: 0.9375rem; /* ~13px body default */
+  line-height: 1.5;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes soft-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-in {
+  animation: fade-in 900ms ease both;
+}
+
+.animate-soft-scale {
+  animation: soft-scale 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.delay-1 {
+  animation-delay: 80ms;
+}
+
+.delay-2 {
+  animation-delay: 160ms;
+}
+
+.delay-3 {
+  animation-delay: 240ms;
+}
+
+/* Sonner toast icons */
+[data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--danger) !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-icon] svg {
+  color: var(--danger) !important;
+  fill: currentColor;
+}
+
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--primary) !important;
+}
+
+[data-sonner-toast][data-type="warning"] [data-icon] {
+  color: var(--warning) !important;
+}
