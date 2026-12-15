@@ -117,6 +117,7 @@ function mapFormVerification(
   if (value === "Verified") return "verified";
   if (value === "Rejected") return "rejected";
   if (value === "Pending Verification") return "pending";
+  if (value === "Unverified") return "unverified";
   return undefined;
 }
 
@@ -219,7 +220,7 @@ export function mapOrganisationToAddCompanyForm(
     pending: "Pending Verification",
     verified: "Verified",
     rejected: "Rejected",
-    unverified: "Pending Verification",
+    unverified: "Unverified",
     additional_info_required: "Pending Verification",
   };
 
@@ -258,8 +259,10 @@ export function mapOrganisationToAddCompanyForm(
       ? subscriptionLabels[organisation.subscriptionStatus] ?? "Active"
       : "Active",
     logoFileName: "",
-    primaryColour: organisation.primaryColour ?? "#051C3D",
-    secondaryColour: organisation.secondaryColour ?? "#08BB1E",
+    // Primary = accent (buttons/links); secondary = supporting brand.
+    // Never swap these — company chrome uses fixed navy, not secondary.
+    primaryColour: organisation.primaryColour ?? "#08BB1E",
+    secondaryColour: organisation.secondaryColour ?? "#051C3D",
     workspaceName: organisation.workspaceName ?? "",
     verificationStatus:
       verificationLabels[organisation.verificationStatus] ??

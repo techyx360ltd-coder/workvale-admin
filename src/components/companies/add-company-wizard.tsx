@@ -742,9 +742,9 @@ export function AddCompanyWizard({
                   />
                 </div>
                 <NoteCard>
-                  Company verification can be completed later by reviewing the
-                  submitted business registration documents. Unverified companies
-                  should remain clearly identifiable in the platform.
+                  New companies start as Unverified. Choose Pending Verification
+                  only when registration documents have actually been submitted
+                  for review.
                 </NoteCard>
 
                 <div className="rounded-xl border border-border bg-surface p-4">

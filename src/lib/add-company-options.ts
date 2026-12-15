@@ -46,6 +46,7 @@ export const initialSubscriptionStatusOptions = [
 ] as const;
 
 export const verificationStatusOptions = [
+  "Unverified",
   "Pending Verification",
   "Verified",
   "Rejected",
@@ -151,10 +152,10 @@ export const initialAddCompanyForm: AddCompanyFormState = {
   employeeAllowance: "",
   initialSubscriptionStatus: "Active",
   logoFileName: "",
-  primaryColour: "#051C3D",
-  secondaryColour: "#08BB1E",
+  primaryColour: "#08BB1E",
+  secondaryColour: "#051C3D",
   workspaceName: "",
-  verificationStatus: "Pending Verification",
+  verificationStatus: "Unverified",
   accountStatus: "Active",
   allowCompanyAccess: "Enabled",
 };

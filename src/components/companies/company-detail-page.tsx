@@ -330,10 +330,17 @@ export function CompanyDetailPage({
         </div>
       </header>
 
-      {company.verification === "Pending" ? (
+      {organisation?.verificationStatus === "pending" ||
+      organisation?.verificationStatus === "additional_info_required" ? (
         <p className="rounded-2xl border border-[#ffe4b8] bg-[#fff8ec] px-4 py-3 text-sm text-[#9a6700]">
-          This company has submitted its registration details and is awaiting
-          verification.
+          {organisation.verificationStatus === "additional_info_required"
+            ? "Additional information was requested. Waiting for the company to resubmit."
+            : "This company has submitted its registration details and is awaiting verification."}
+        </p>
+      ) : null}
+      {organisation?.verificationStatus === "unverified" ? (
+        <p className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted">
+          This company has not submitted verification documents yet.
         </p>
       ) : null}
       {company.accountStatus === "Suspended" ? (
