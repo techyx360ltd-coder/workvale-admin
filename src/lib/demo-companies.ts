@@ -1,5 +1,9 @@
 export type AccountStatus = "Active" | "Inactive" | "Suspended" | "Draft";
-export type VerificationStatus = "Verified" | "Pending" | "Rejected" | "Unverified";
+export type VerificationStatus =
+  | "Verified"
+  | "Pending review"
+  | "Rejected"
+  | "Unverified";
 export type SubscriptionPlan =
   | "Free Trial"
   | "Starter"
@@ -65,7 +69,7 @@ export const demoCompanies: CompanyRecord[] = [
     employeesManaged: 875,
     subscriptionPlan: "Growth",
     subscriptionStatus: "Active",
-    verification: "Pending",
+    verification: "Pending review",
     accountStatus: "Active",
     dateJoined: "08 Dec 2026",
     dateJoinedIso: "2026-12-08",
@@ -165,7 +169,7 @@ export const demoCompanies: CompanyRecord[] = [
     employeesManaged: 980,
     subscriptionPlan: "Professional",
     subscriptionStatus: "Active",
-    verification: "Pending",
+    verification: "Pending review",
     accountStatus: "Active",
     dateJoined: "28 Nov 2026",
     dateJoinedIso: "2026-11-28",
@@ -225,7 +229,7 @@ export const demoCompanies: CompanyRecord[] = [
     employeesManaged: 230,
     subscriptionPlan: "Starter",
     subscriptionStatus: "Trial",
-    verification: "Pending",
+    verification: "Pending review",
     accountStatus: "Active",
     dateJoined: "05 Dec 2026",
     dateJoinedIso: "2026-12-05",
@@ -289,7 +293,7 @@ export type CompanyQuickTab =
 export const companyQuickTabs: { id: CompanyQuickTab; label: string }[] = [
   { id: "all", label: "All Companies" },
   { id: "active", label: "Active" },
-  { id: "pending", label: "Pending Verification" },
+  { id: "pending", label: "Pending review" },
   { id: "suspended", label: "Suspended" },
   { id: "inactive", label: "Inactive" },
 ];

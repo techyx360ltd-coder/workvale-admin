@@ -68,7 +68,7 @@ function StatusPill({
 
 function verificationTone(status: CompanyRecord["verification"]) {
   if (status === "Verified") return "success" as const;
-  if (status === "Pending") return "warning" as const;
+  if (status === "Pending review") return "warning" as const;
   if (status === "Rejected") return "danger" as const;
   return "muted" as const;
 }
@@ -564,11 +564,18 @@ export function CompanyDetailPage({
                                   : "Resend invite"}
                               </button>
                             ) : (
-                              <span className="shrink-0 text-xs font-medium text-muted">
-                                {invite.status === "accepted"
-                                  ? "Already accepted"
-                                  : "Not available"}
-                              </span>
+                              <StatusPill
+                                label={
+                                  invite.status === "accepted"
+                                    ? "Already accepted"
+                                    : "Not available"
+                                }
+                                tone={
+                                  invite.status === "accepted"
+                                    ? "success"
+                                    : "muted"
+                                }
+                              />
                             )}
                           </li>
                         );

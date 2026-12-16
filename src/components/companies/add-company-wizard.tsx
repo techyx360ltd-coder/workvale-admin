@@ -742,9 +742,9 @@ export function AddCompanyWizard({
                   />
                 </div>
                 <NoteCard>
-                  New companies start as Unverified. Choose Pending Verification
-                  only when registration documents have actually been submitted
-                  for review.
+                  New companies start as Unverified. Choose Pending review only
+                  when registration documents have actually been submitted for
+                  review.
                 </NoteCard>
 
                 <div className="rounded-xl border border-border bg-surface p-4">

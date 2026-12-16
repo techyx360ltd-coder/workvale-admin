@@ -1,7 +1,7 @@
 import type { ApiOrganisation } from "@/lib/api";
 
 export type VerificationReviewStatus =
-  | "Pending Review"
+  | "Pending review"
   | "Verified"
   | "Rejected"
   | "Additional Information Required";
@@ -44,7 +44,7 @@ export type VerificationSubmission = {
 
 export const verificationTabs: { id: VerificationTab; label: string }[] = [
   { id: "all", label: "All Submissions" },
-  { id: "pending", label: "Pending Review" },
+  { id: "pending", label: "Pending review" },
   { id: "verified", label: "Verified" },
   { id: "rejected", label: "Rejected" },
 ];
@@ -53,7 +53,7 @@ export const verificationStatusDescriptions: Record<
   VerificationReviewStatus,
   string
 > = {
-  "Pending Review":
+  "Pending review":
     "Verification has been submitted and is awaiting review.",
   Verified: "Company information and submitted documents have been approved.",
   Rejected: "Verification was declined.",
@@ -81,7 +81,7 @@ function initialsFromName(name: string) {
 export function mapApiVerificationStatus(
   status: ApiOrganisation["verificationStatus"],
 ): VerificationReviewStatus | null {
-  if (status === "pending") return "Pending Review";
+  if (status === "pending") return "Pending review";
   if (status === "verified") return "Verified";
   if (status === "rejected") return "Rejected";
   if (status === "additional_info_required") {

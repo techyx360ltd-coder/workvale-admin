@@ -47,7 +47,7 @@ export const initialSubscriptionStatusOptions = [
 
 export const verificationStatusOptions = [
   "Unverified",
-  "Pending Verification",
+  "Pending review",
   "Verified",
   "Rejected",
 ] as const;

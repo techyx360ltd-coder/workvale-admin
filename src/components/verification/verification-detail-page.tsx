@@ -22,7 +22,7 @@ type VerificationDetailPageProps = {
 
 function StatusPill({ status }: { status: VerificationReviewStatus }) {
   const styles: Record<VerificationReviewStatus, string> = {
-    "Pending Review": "bg-[#fff4e5] text-warning",
+    "Pending review": "bg-[#fff4e5] text-warning",
     Verified: "bg-[#e8f9ea] text-primary",
     Rejected: "bg-[#fdecee] text-danger",
     "Additional Information Required": "bg-[#eef2ff] text-[#3b5bdb]",

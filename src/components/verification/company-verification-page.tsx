@@ -18,7 +18,7 @@ import {
 
 function StatusPill({ status }: { status: VerificationReviewStatus }) {
   const styles: Record<VerificationReviewStatus, string> = {
-    "Pending Review": "bg-[#fff4e5] text-warning",
+    "Pending review": "bg-[#fff4e5] text-warning",
     Verified: "bg-[#e8f9ea] text-primary",
     Rejected: "bg-[#fdecee] text-danger",
     "Additional Information Required": "bg-[#eef2ff] text-[#3b5bdb]",
@@ -74,7 +74,7 @@ export function CompanyVerificationPage() {
   const stats = useMemo(() => {
     const pending = submissions.filter(
       (item) =>
-        item.status === "Pending Review" ||
+        item.status === "Pending review" ||
         item.status === "Additional Information Required",
     ).length;
     const verified = submissions.filter(
@@ -98,7 +98,7 @@ export function CompanyVerificationPage() {
     return submissions.filter((item) => {
       if (tab === "pending") {
         if (
-          item.status !== "Pending Review" &&
+          item.status !== "Pending review" &&
           item.status !== "Additional Information Required"
         ) {
           return false;
@@ -178,7 +178,7 @@ export function CompanyVerificationPage() {
           hint="Companies that submitted verification"
         />
         <StatCard
-          label="Pending Review"
+          label="Pending review"
           value={stats.pending}
           hint="Awaiting verification"
           hintTone="warning"
@@ -256,7 +256,7 @@ export function CompanyVerificationPage() {
               }
               options={[
                 { value: "all", label: "All statuses" },
-                { value: "Pending Review", label: "Pending Review" },
+                { value: "Pending review", label: "Pending review" },
                 { value: "Verified", label: "Verified" },
                 { value: "Rejected", label: "Rejected" },
                 {

@@ -434,7 +434,7 @@ export function BusinessReportsPage() {
                 options={[
                   { value: "all", label: "All verification" },
                   { value: "Verified", label: "Verified" },
-                  { value: "Pending", label: "Pending" },
+                  { value: "Pending review", label: "Pending review" },
                   { value: "Rejected", label: "Rejected" },
                   { value: "Unverified", label: "Unverified" },
                 ]}

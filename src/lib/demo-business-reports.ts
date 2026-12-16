@@ -2,7 +2,7 @@ export type BusinessReportPeriod = "7d" | "30d" | "90d" | "12m";
 
 export type VerificationMixStatus =
   | "Verified"
-  | "Pending"
+  | "Pending review"
   | "Rejected"
   | "Unverified";
 
@@ -75,7 +75,7 @@ export const businessReportQuickTabs: {
 
 export const verificationStyles: Record<VerificationMixStatus, string> = {
   Verified: "bg-[#e8f9ea] text-primary",
-  Pending: "bg-[#fff4e5] text-warning",
+  "Pending review": "bg-[#fff4e5] text-warning",
   Rejected: "bg-[#fdecee] text-danger",
   Unverified: "bg-surface text-muted",
 };
@@ -146,7 +146,7 @@ export function getBusinessReportDemo(period: BusinessReportPeriod) {
 
   const verification: VerificationSlice[] = [
     { status: "Verified", value: kpis.verified, color: "#08BB1E" },
-    { status: "Pending", value: kpis.pendingVerification, color: "#F5A623" },
+    { status: "Pending review", value: kpis.pendingVerification, color: "#F5A623" },
     { status: "Rejected", value: 3, color: "#FF3B30" },
     {
       status: "Unverified",
@@ -199,7 +199,7 @@ export function getBusinessReportDemo(period: BusinessReportPeriod) {
       plan: "Professional",
       employees: 412,
       clients: 18,
-      verification: "Pending",
+      verification: "Pending review",
       accountStatus: "Trial",
       joinedAt: "2026-11-02",
     },
@@ -264,7 +264,7 @@ export function getBusinessReportDemo(period: BusinessReportPeriod) {
       plan: "Growth",
       employees: 97,
       clients: 6,
-      verification: "Pending",
+      verification: "Pending review",
       accountStatus: "Trial",
       joinedAt: "2026-12-01",
     },

@@ -44,7 +44,7 @@ function mapVerification(
 ): VerificationStatus {
   if (status === "verified") return "Verified";
   if (status === "pending" || status === "additional_info_required") {
-    return "Pending";
+    return "Pending review";
   }
   if (status === "rejected") return "Rejected";
   return "Unverified";
@@ -116,7 +116,13 @@ function mapFormVerification(
 ): ApiOrganisationVerificationStatus | undefined {
   if (value === "Verified") return "verified";
   if (value === "Rejected") return "rejected";
-  if (value === "Pending Verification") return "pending";
+  if (
+    value === "Pending review" ||
+    value === "Pending Verification" ||
+    value === "Pending Review"
+  ) {
+    return "pending";
+  }
   if (value === "Unverified") return "unverified";
   return undefined;
 }
@@ -217,11 +223,11 @@ export function mapOrganisationToAddCompanyForm(
     pending_payment: "Pending Payment",
   };
   const verificationLabels: Record<string, string> = {
-    pending: "Pending Verification",
+    pending: "Pending review",
     verified: "Verified",
     rejected: "Rejected",
     unverified: "Unverified",
-    additional_info_required: "Pending Verification",
+    additional_info_required: "Pending review",
   };
 
   return {
@@ -266,7 +272,7 @@ export function mapOrganisationToAddCompanyForm(
     workspaceName: organisation.workspaceName ?? "",
     verificationStatus:
       verificationLabels[organisation.verificationStatus] ??
-      "Pending Verification",
+      "Unverified",
     accountStatus:
       organisation.status === "inactive" ? "Inactive" : "Active",
     allowCompanyAccess: organisation.allowCompanyAccess

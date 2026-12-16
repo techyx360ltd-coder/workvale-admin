@@ -34,7 +34,7 @@ function formatEmployees(count: number) {
 function VerificationPill({ status }: { status: VerificationStatus }) {
   const styles: Record<VerificationStatus, string> = {
     Verified: "bg-[#e8f9ea] text-primary",
-    Pending: "bg-[#fff4e5] text-warning",
+    "Pending review": "bg-[#fff4e5] text-warning",
     Rejected: "bg-[#fdecee] text-danger",
     Unverified: "bg-surface text-muted",
   };
@@ -104,7 +104,7 @@ export function CompaniesPage() {
   const stats = useMemo(() => {
     const active = companies.filter((c) => c.accountStatus === "Active").length;
     const pendingVerification = companies.filter(
-      (c) => c.verification === "Pending",
+      (c) => c.verification === "Pending review",
     ).length;
     const suspended = companies.filter(
       (c) => c.accountStatus === "Suspended",
@@ -121,7 +121,9 @@ export function CompaniesPage() {
     const q = search.trim().toLowerCase();
     return companies.filter((company) => {
       if (quickTab === "active" && company.accountStatus !== "Active") return false;
-      if (quickTab === "pending" && company.verification !== "Pending") return false;
+      if (quickTab === "pending" && company.verification !== "Pending review") {
+        return false;
+      }
       if (quickTab === "suspended" && company.accountStatus !== "Suspended") return false;
       if (quickTab === "inactive" && company.accountStatus !== "Inactive") return false;
 
@@ -300,7 +302,7 @@ export function CompaniesPage() {
           hint="Currently operational"
         />
         <StatCard
-          label="Pending Verification"
+          label="Pending review"
           value={stats.pendingVerification}
           hint="Awaiting review"
           hintTone="warning"
@@ -382,7 +384,7 @@ export function CompaniesPage() {
               options={[
                 { value: "all", label: "All verification" },
                 { value: "Verified", label: "Verified" },
-                { value: "Pending", label: "Pending" },
+                { value: "Pending review", label: "Pending review" },
                 { value: "Unverified", label: "Unverified" },
                 { value: "Rejected", label: "Rejected" },
               ]}
