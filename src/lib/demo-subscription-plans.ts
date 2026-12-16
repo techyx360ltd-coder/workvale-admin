@@ -22,6 +22,9 @@ export type SubscriptionPlanRecord = {
   employeeAllowance: number;
   trialDays: number;
   features: string[];
+  modules: string[];
+  maxApiKeys: number;
+  maxWebhooks: number;
   status: PlanStatus;
   isPopular: boolean;
   accent: PlanAccent;
@@ -138,6 +141,9 @@ export const demoSubscriptionPlans: SubscriptionPlanRecord[] = [
       "Basic attendance",
       "Email support",
     ],
+    modules: [],
+    maxApiKeys: 1,
+    maxWebhooks: 1,
     status: "Active",
     isPopular: false,
     accent: "sky",
@@ -163,6 +169,9 @@ export const demoSubscriptionPlans: SubscriptionPlanRecord[] = [
       "Leave & attendance",
       "Priority support",
     ],
+    modules: [],
+    maxApiKeys: 5,
+    maxWebhooks: 5,
     status: "Active",
     isPopular: true,
     accent: "green",
@@ -189,6 +198,9 @@ export const demoSubscriptionPlans: SubscriptionPlanRecord[] = [
       "Role-based access",
       "Dedicated onboarding",
     ],
+    modules: [],
+    maxApiKeys: 25,
+    maxWebhooks: 25,
     status: "Active",
     isPopular: false,
     accent: "teal",
@@ -215,6 +227,9 @@ export const demoSubscriptionPlans: SubscriptionPlanRecord[] = [
       "Advanced audit controls",
       "On-premise options",
     ],
+    modules: [],
+    maxApiKeys: 0,
+    maxWebhooks: 0,
     status: "Active",
     isPopular: false,
     accent: "navy",

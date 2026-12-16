@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   getOrganisation,
+  getOrganisationEntitlements,
   listInvites,
   resendInvite,
   updateOrganisation,
   type ApiInvite,
   type ApiOrganisation,
+  type ApiOrganisationEntitlement,
   type ApiOrganisationVerificationStatus,
 } from "@/lib/api";
 import type { CompanyRecord } from "@/lib/demo-companies";
@@ -84,6 +86,11 @@ function isProfileTab(value: string | undefined): value is ProfileTab {
   return tabs.some((tab) => tab.id === value);
 }
 
+function formatLimitUsage(used: number, allowance: number) {
+  if (!allowance || allowance <= 0) return `${used.toLocaleString()} / ∞`;
+  return `${used.toLocaleString()} / ${allowance.toLocaleString()}`;
+}
+
 export function CompanyDetailPage({
   companyId,
   initialTab = "overview",
@@ -93,6 +100,8 @@ export function CompanyDetailPage({
   const [organisation, setOrganisation] = useState<ApiOrganisation | null>(
     null,
   );
+  const [entitlement, setEntitlement] =
+    useState<ApiOrganisationEntitlement | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [invites, setInvites] = useState<ApiInvite[]>([]);
@@ -114,10 +123,15 @@ export function CompanyDetailPage({
     setLoading(true);
     setLoadError(false);
     try {
-      const data = await getOrganisation(companyId);
+      const [data, entitlementData] = await Promise.all([
+        getOrganisation(companyId),
+        getOrganisationEntitlements(companyId).catch(() => null),
+      ]);
       applyOrganisation(data);
+      setEntitlement(entitlementData);
     } catch {
       setCompany(null);
+      setEntitlement(null);
       setOrganisation(null);
       setLoadError(true);
     } finally {
@@ -440,17 +454,94 @@ export function CompanyDetailPage({
           ) : null}
 
           {activeTab === "subscription" ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <InfoRow
-                label="Current plan"
-                value={`${company.subscriptionPlan} Plan`}
-              />
-              <InfoRow label="Billing status" value={company.subscriptionStatus} />
-              <InfoRow label="Billing cycle" value="Monthly" />
-              <InfoRow label="Next renewal" value="12 Jan 2027" />
-              <div className="rounded-xl border border-border bg-surface p-4 text-sm text-muted sm:col-span-2">
-                Invoices and payment history will appear here when billing is wired.
+            <div className="space-y-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <InfoRow
+                  label="Current plan"
+                  value={`${company.subscriptionPlan} Plan`}
+                />
+                <InfoRow
+                  label="Billing status"
+                  value={company.subscriptionStatus}
+                />
+                <InfoRow
+                  label="Seats used"
+                  value={
+                    entitlement?.usage && entitlement.limits
+                      ? formatLimitUsage(
+                          entitlement.usage.seatsUsed,
+                          entitlement.limits.employeeAllowance,
+                        )
+                      : "—"
+                  }
+                />
+                <InfoRow
+                  label="API keys / webhooks"
+                  value={
+                    entitlement?.usage && entitlement.limits
+                      ? `${formatLimitUsage(entitlement.usage.apiKeysUsed, entitlement.limits.maxApiKeys)} · ${formatLimitUsage(entitlement.usage.webhooksUsed, entitlement.limits.maxWebhooks)}`
+                      : "—"
+                  }
+                />
+                <InfoRow
+                  label="Modules locked"
+                  value={entitlement?.gatedModulesLocked ? "Yes" : "No"}
+                />
+                <InfoRow
+                  label="Company overrides"
+                  value={
+                    entitlement?.companyDisabledModules?.length
+                      ? `${entitlement.companyDisabledModules.length} turned off`
+                      : "None"
+                  }
+                />
               </div>
+
+              <article className="rounded-2xl border border-border p-5">
+                <h3 className="text-base font-semibold text-navy">
+                  Plan modules &amp; company pack
+                </h3>
+                <p className="mt-1 text-sm text-muted">
+                  Plan includes modules below. Company can only turn a subset
+                  off — never enable beyond the plan.
+                </p>
+                <ul className="mt-4 space-y-2">
+                  {(entitlement?.catalog ?? [])
+                    .filter((module) => module.planGated)
+                    .map((module) => {
+                      const onPlan = entitlement?.planModules.includes(
+                        module.id,
+                      );
+                      const disabledByCompany =
+                        entitlement?.companyDisabledModules.includes(
+                          module.id,
+                        );
+                      let state = "Not on plan";
+                      if (onPlan && module.enabled) state = "Enabled";
+                      else if (onPlan && disabledByCompany)
+                        state = "Disabled by company";
+                      else if (onPlan) state = "On plan";
+                      return (
+                        <li
+                          key={module.id}
+                          className="flex items-start justify-between gap-3 rounded-xl border border-border px-3 py-2.5"
+                        >
+                          <span>
+                            <span className="block text-sm font-semibold text-navy">
+                              {module.label}
+                            </span>
+                            <span className="block text-xs text-muted">
+                              {module.description}
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
+                            {state}
+                          </span>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </article>
             </div>
           ) : null}
 

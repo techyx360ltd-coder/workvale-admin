@@ -228,6 +228,13 @@ export type ApiSubscriptionPlan = {
   employeeAllowance: number;
   trialDays: number;
   features: string[];
+  modules: string[];
+  maxApiKeys?: number;
+  maxWebhooks?: number;
+  limits?: {
+    maxApiKeys: number;
+    maxWebhooks: number;
+  };
   status: ApiSubscriptionPlanStatus;
   isPopular: boolean;
   accent: ApiSubscriptionPlanAccent;
@@ -235,6 +242,17 @@ export type ApiSubscriptionPlan = {
   companiesCount: number;
   createdAt: string;
   updatedAt: string;
+};
+
+export type ApiPlanModuleOption = {
+  id: string;
+  label: string;
+  description: string;
+};
+
+export type ApiSubscriptionModuleCatalog = {
+  alwaysOn: ApiPlanModuleOption[];
+  planGated: ApiPlanModuleOption[];
 };
 
 export type CreateSubscriptionPlanPayload = {
@@ -247,6 +265,9 @@ export type CreateSubscriptionPlanPayload = {
   employeeAllowance?: number;
   trialDays?: number;
   features?: string[];
+  modules?: string[];
+  maxApiKeys?: number;
+  maxWebhooks?: number;
   status?: ApiSubscriptionPlanStatus;
   isPopular?: boolean;
   accent?: ApiSubscriptionPlanAccent;
@@ -268,6 +289,14 @@ export async function listSubscriptionPlans(params?: {
     `/subscription-plans${suffix}`,
     { method: "GET" },
     "Unable to load subscription plans.",
+  );
+}
+
+export async function getSubscriptionModuleCatalog() {
+  return apiFetch<ApiSubscriptionModuleCatalog>(
+    "/subscription-plans/module-catalog",
+    { method: "GET" },
+    "Unable to load module catalog.",
   );
 }
 
@@ -612,6 +641,144 @@ export async function markCompanySubscriptionPaid(organisationId: string) {
     `/organisations/${organisationId}/subscription/mark-paid`,
     { method: "POST" },
     "Unable to mark subscription as paid.",
+  );
+}
+
+export type ApiPlatformIntegrationVisibility =
+  | "visible"
+  | "hidden"
+  | "coming_soon";
+
+export type ApiPlatformIntegrationConfig = {
+  kind?: string;
+  providerType?: string;
+  importTargets?: string[];
+  googleClientId?: string;
+  googleClientSecret?: string;
+};
+
+export type ApiPlatformIntegration = {
+  id: string;
+  name: string;
+  slug: string;
+  provider: string;
+  category: string;
+  description: string;
+  visibility: ApiPlatformIntegrationVisibility;
+  initials: string;
+  accent: string;
+  logoKey: string | null;
+  logoUrl: string | null;
+  features: string[];
+  planAccess: string[];
+  docsUrl: string;
+  notes: string;
+  sortOrder: number;
+  companiesConnected: number;
+  createdAt: string;
+  updatedAt: string;
+  config?: ApiPlatformIntegrationConfig;
+};
+
+export type SignedCloudinaryUpload = {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  signature: string;
+  folder: string;
+  resourceType: string;
+};
+
+export async function signPlatformIntegrationLogoUpload() {
+  return apiFetch<SignedCloudinaryUpload>(
+    "/platform/integrations/logo/sign",
+    { method: "POST", body: JSON.stringify({}) },
+    "Unable to prepare logo upload.",
+  );
+}
+
+export async function listPlatformIntegrations(params?: {
+  search?: string;
+  category?: string;
+  visibility?: ApiPlatformIntegrationVisibility;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.category) query.set("category", params.category);
+  if (params?.visibility) query.set("visibility", params.visibility);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  return apiFetch<ApiPlatformIntegration[]>(
+    `/platform/integrations${suffix}`,
+    { method: "GET" },
+    "Unable to load integrations.",
+  );
+}
+
+export async function createPlatformIntegration(payload: {
+  name: string;
+  slug?: string;
+  provider: string;
+  category: string;
+  description?: string;
+  visibility?: ApiPlatformIntegrationVisibility;
+  initials?: string;
+  accent?: string;
+  logoKey?: string | null;
+  logoUrl?: string | null;
+  features?: string[];
+  planAccess?: string[];
+  docsUrl?: string;
+  notes?: string;
+  sortOrder?: number;
+  config?: ApiPlatformIntegrationConfig;
+}) {
+  return apiFetch<ApiPlatformIntegration>(
+    "/platform/integrations",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Unable to create integration.",
+  );
+}
+
+export async function updatePlatformIntegration(
+  id: string,
+  payload: {
+    name?: string;
+    slug?: string;
+    provider?: string;
+    category?: string;
+    description?: string;
+    visibility?: ApiPlatformIntegrationVisibility;
+    initials?: string;
+    accent?: string;
+    logoKey?: string | null;
+    logoUrl?: string | null;
+    features?: string[];
+    planAccess?: string[];
+    docsUrl?: string;
+    notes?: string;
+    sortOrder?: number;
+    config?: ApiPlatformIntegrationConfig;
+  },
+) {
+  return apiFetch<ApiPlatformIntegration>(
+    `/platform/integrations/${id}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    "Unable to update integration.",
+  );
+}
+
+export async function deletePlatformIntegration(id: string) {
+  return apiFetch<{ id: string; deleted: true }>(
+    `/platform/integrations/${id}`,
+    { method: "DELETE" },
+    "Unable to delete integration.",
   );
 }
 
@@ -1011,6 +1178,40 @@ export async function getOrganisation(id: string) {
     `/organisations/${id}`,
     { method: "GET" },
     "Unable to load company.",
+  );
+}
+
+export type ApiOrganisationEntitlement = {
+  planSlug: string | null;
+  subscriptionStatus: string | null;
+  modules: string[];
+  planModules: string[];
+  companyDisabledModules: string[];
+  gatedModulesLocked: boolean;
+  catalog: Array<{
+    id: string;
+    label: string;
+    description: string;
+    planGated: boolean;
+    enabled: boolean;
+  }>;
+  limits?: {
+    employeeAllowance: number;
+    maxApiKeys: number;
+    maxWebhooks: number;
+  };
+  usage?: {
+    seatsUsed: number;
+    apiKeysUsed: number;
+    webhooksUsed: number;
+  };
+};
+
+export async function getOrganisationEntitlements(organisationId: string) {
+  return apiFetch<ApiOrganisationEntitlement>(
+    `/organisations/${organisationId}/entitlements`,
+    { method: "GET" },
+    "Unable to load company entitlements.",
   );
 }
 

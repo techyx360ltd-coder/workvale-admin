@@ -2,6 +2,7 @@
 
 import {
   FormEvent,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -17,22 +18,31 @@ import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import {
+  createPlatformIntegration,
+  listPlatformIntegrations,
+  listSubscriptionPlans,
+  updatePlatformIntegration,
+  type ApiPlatformIntegration,
+} from "@/lib/api";
+import {
   connectorCapabilityOptions,
   connectorCategoryOptions,
   connectorPlanOptions,
   connectorQuickTabs,
+  connectorVisibilityLabel,
   connectorVisibilityOptions,
-  createDemoCompanyConnectors,
+  csvImportTargetOptions,
   formatConnectorTimestamp,
   formatPlanAccess,
   getConnectorStats,
   matchesConnectorQuickTab,
   type CompanyConnectorRecord,
-  type ConnectorCapability,
   type ConnectorCategory,
   type ConnectorQuickTab,
   type ConnectorVisibility,
 } from "@/lib/demo-company-connectors";
+import { uploadPlatformIntegrationLogo } from "@/lib/integration-logo-upload";
+import { resolveIntegrationLogoSrc } from "@/lib/integration-logos";
 import { toast } from "@/lib/toast";
 
 type ConfirmAction = "show" | "hide" | "coming" | null;
@@ -40,43 +50,126 @@ type ConfirmAction = "show" | "hide" | "coming" | null;
 type EditorForm = {
   name: string;
   provider: string;
-  category: ConnectorCategory;
+  category: string;
   visibility: ConnectorVisibility;
   description: string;
-  capabilities: ConnectorCapability[];
+  features: string[];
   planAccess: string[];
   docsUrl: string;
   notes: string;
+  logoUrl: string;
+  importTargets: string[];
+  googleClientId: string;
+  googleClientSecret: string;
 };
 
 const emptyForm: EditorForm = {
   name: "",
   provider: "",
-  category: "HRIS & Workforce",
-  visibility: "Hidden",
+  category: "Messaging",
+  visibility: "hidden",
   description: "",
-  capabilities: ["Import employees"],
+  features: [],
   planAccess: [],
   docsUrl: "",
   notes: "",
+  logoUrl: "",
+  importTargets: [],
+  googleClientId: "",
+  googleClientSecret: "",
 };
+
+const GOOGLE_SHEETS_SLUG = "google-sheets";
+
+function isGoogleSheetsConnector(
+  item: Pick<CompanyConnectorRecord, "slug" | "config"> | null,
+) {
+  return (
+    item?.slug === GOOGLE_SHEETS_SLUG ||
+    item?.config?.providerType === "google_sheets"
+  );
+}
+
+const allCsvImportTargets = csvImportTargetOptions.map((option) => option.value);
+
+function isDataImportSetup(category: string, kind?: string) {
+  return category === "Data import" || kind === "data_import";
+}
+
+function savedImportTargets(item: CompanyConnectorRecord | null) {
+  if (!item || !isDataImportSetup(item.category, item.config?.kind)) return [];
+  const saved = item.config?.importTargets;
+  if (Array.isArray(saved)) return [...saved];
+  if (item.config?.providerType && item.config.providerType !== "csv") {
+    return [];
+  }
+  return [...allCsvImportTargets];
+}
+
+function orderedImportTargets(selected: string[]) {
+  const known = allCsvImportTargets.filter((value) => selected.includes(value));
+  const extra = selected.filter((value) => !known.includes(value));
+  return [...known, ...extra];
+}
+
+function importTargetLabel(value: string) {
+  return (
+    csvImportTargetOptions.find((option) => option.value === value)?.label ??
+    value
+  );
+}
+
+function mapIntegration(row: ApiPlatformIntegration): CompanyConnectorRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    provider: row.provider,
+    category: row.category,
+    visibility: row.visibility,
+    description: row.description ?? "",
+    initials: row.initials || "CC",
+    accent: row.accent || "#051C3D",
+    logoKey: row.logoKey ?? null,
+    logoUrl: row.logoUrl ?? null,
+    features: row.features ?? [],
+    planAccess: row.planAccess ?? [],
+    companiesConnected: row.companiesConnected ?? 0,
+    docsUrl: row.docsUrl ?? "",
+    sortOrder: row.sortOrder ?? 0,
+    notes: row.notes ?? "",
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    config: row.config
+      ? {
+          kind: row.config.kind,
+          providerType: row.config.providerType,
+          importTargets: row.config.importTargets
+            ? [...row.config.importTargets]
+            : undefined,
+          googleClientId: row.config.googleClientId,
+          googleClientSecret: row.config.googleClientSecret,
+        }
+      : undefined,
+  };
+}
 
 function VisibilityPill({ visibility }: { visibility: ConnectorVisibility }) {
   const styles: Record<ConnectorVisibility, string> = {
-    Visible: "bg-[#e8f9ea] text-primary",
-    Hidden: "bg-surface text-muted",
-    "Coming soon": "bg-[#eef2ff] text-[#3b5bdb]",
+    visible: "bg-[#e8f9ea] text-primary",
+    hidden: "bg-surface text-muted",
+    coming_soon: "bg-[#eef2ff] text-[#3b5bdb]",
   };
   return (
     <span
       className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[visibility]}`}
     >
-      {visibility}
+      {connectorVisibilityLabel(visibility)}
     </span>
   );
 }
 
-function CategoryPill({ category }: { category: ConnectorCategory }) {
+function CategoryPill({ category }: { category: string }) {
   return (
     <span className="inline-flex whitespace-nowrap rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
       {category}
@@ -99,10 +192,47 @@ function initialsFromName(name: string) {
   return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
-export function CompanyConnectorsPage() {
-  const [items, setItems] = useState<CompanyConnectorRecord[]>(() =>
-    createDemoCompanyConnectors(),
+function ConnectorMark({
+  item,
+  size = "md",
+}: {
+  item: Pick<
+    CompanyConnectorRecord,
+    "logoUrl" | "logoKey" | "initials" | "accent"
+  >;
+  size?: "md" | "lg";
+}) {
+  const logoSrc = resolveIntegrationLogoSrc(item);
+  const box = size === "lg" ? "h-12 w-12 text-sm" : "h-11 w-11 text-xs";
+
+  if (logoSrc) {
+    return (
+      <span
+        className={`relative ${box} shrink-0 overflow-hidden rounded-xl border border-border bg-white`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- static public brand marks */}
+        <img
+          src={logoSrc}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`flex ${box} shrink-0 items-center justify-center rounded-xl font-bold tracking-wide text-white`}
+      style={{ backgroundColor: item.accent }}
+    >
+      {item.initials}
+    </span>
   );
+}
+
+export function CompanyConnectorsPage() {
+  const [items, setItems] = useState<CompanyConnectorRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [quickTab, setQuickTab] = useState<ConnectorQuickTab>("all");
   const [category, setCategory] = useState<ConnectorCategory | "all">("all");
@@ -119,6 +249,56 @@ export function CompanyConnectorsPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const [confirmTarget, setConfirmTarget] =
     useState<CompanyConnectorRecord | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [planOptions, setPlanOptions] = useState(connectorPlanOptions);
+
+  const applyItems = useCallback((next: CompanyConnectorRecord[]) => {
+    setItems(next);
+    setDetailTarget((current) => {
+      if (!current) return current;
+      return next.find((item) => item.id === current.id) ?? null;
+    });
+  }, []);
+
+  const loadIntegrations = useCallback(async () => {
+    const data = await listPlatformIntegrations();
+    applyItems(data.map(mapIntegration));
+  }, [applyItems]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const [plans] = await Promise.all([
+          listSubscriptionPlans({ status: "active" }).catch(() => null),
+          loadIntegrations(),
+        ]);
+        if (cancelled) return;
+        if (plans?.length) {
+          setPlanOptions(
+            plans.map((plan) => ({
+              value: plan.slug,
+              label: plan.name,
+            })),
+          );
+        }
+      } catch (error) {
+        if (cancelled) return;
+        toast.error(
+          "Could not load connectors",
+          error instanceof Error ? error.message : "Please try again.",
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadIntegrations]);
 
   const stats = useMemo(() => getConnectorStats(items), [items]);
 
@@ -136,7 +316,7 @@ export function CompanyConnectorsPage() {
           item.provider.toLowerCase().includes(q) ||
           item.description.toLowerCase().includes(q) ||
           item.slug.toLowerCase().includes(q) ||
-          item.capabilities.some((cap) => cap.toLowerCase().includes(q))
+          item.features.some((feature) => feature.toLowerCase().includes(q))
         );
       })
       .sort((a, b) => {
@@ -153,12 +333,25 @@ export function CompanyConnectorsPage() {
     category !== "all" ||
     visibility !== "all";
 
-  useEffect(() => {
-    setDetailTarget((current) => {
-      if (!current) return current;
-      return items.find((item) => item.id === current.id) ?? null;
-    });
-  }, [items]);
+  const featureChoices = useMemo(() => {
+    const extra = form.features.filter(
+      (feature) => !connectorCapabilityOptions.includes(feature),
+    );
+    return [...connectorCapabilityOptions, ...extra];
+  }, [form.features]);
+
+  const editorCategoryOptions = useMemo(() => {
+    const options = connectorCategoryOptions.filter(
+      (option) => option.value !== "all",
+    );
+    if (
+      form.category &&
+      !options.some((option) => option.value === form.category)
+    ) {
+      return [{ value: form.category, label: form.category }, ...options];
+    }
+    return options;
+  }, [form.category]);
 
   function clearFilters() {
     setSearch("");
@@ -181,22 +374,38 @@ export function CompanyConnectorsPage() {
       category: item.category,
       visibility: item.visibility,
       description: item.description,
-      capabilities: [...item.capabilities],
+      features: [...item.features],
       planAccess: [...item.planAccess],
       docsUrl: item.docsUrl === "#" ? "" : item.docsUrl,
       notes: item.notes,
+      logoUrl: item.logoUrl ?? "",
+      importTargets: savedImportTargets(item),
+      googleClientId: item.config?.googleClientId ?? "",
+      googleClientSecret: item.config?.googleClientSecret ?? "",
     });
     setEditorOpen(true);
   }
 
-  function toggleCapability(capability: ConnectorCapability) {
+  function toggleFeature(feature: string) {
     setForm((prev) => {
-      const exists = prev.capabilities.includes(capability);
+      const exists = prev.features.includes(feature);
       return {
         ...prev,
-        capabilities: exists
-          ? prev.capabilities.filter((item) => item !== capability)
-          : [...prev.capabilities, capability],
+        features: exists
+          ? prev.features.filter((item) => item !== feature)
+          : [...prev.features, feature],
+      };
+    });
+  }
+
+  function toggleImportTarget(target: string) {
+    setForm((prev) => {
+      const exists = prev.importTargets.includes(target);
+      return {
+        ...prev,
+        importTargets: exists
+          ? prev.importTargets.filter((item) => item !== target)
+          : [...prev.importTargets, target],
       };
     });
   }
@@ -221,48 +430,62 @@ export function CompanyConnectorsPage() {
     setConfirmAction(action);
   }
 
-  function applyConfirm() {
+  async function applyConfirm() {
     if (!confirmTarget || !confirmAction) return;
     setConfirming(true);
-    const now = new Date().toISOString();
     const nextVisibility: ConnectorVisibility =
       confirmAction === "show"
-        ? "Visible"
+        ? "visible"
         : confirmAction === "hide"
-          ? "Hidden"
-          : "Coming soon";
+          ? "hidden"
+          : "coming_soon";
 
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === confirmTarget.id
-          ? { ...item, visibility: nextVisibility, updatedAt: now }
-          : item,
-      ),
-    );
+    const targetName = confirmTarget.name;
+    try {
+      await updatePlatformIntegration(confirmTarget.id, {
+        visibility: nextVisibility,
+      });
+    } catch (error) {
+      toast.error(
+        "Update failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+      setConfirming(false);
+      return;
+    }
 
-    toast.success(
-      nextVisibility === "Visible"
-        ? "Now visible to companies"
-        : nextVisibility === "Hidden"
-          ? "Hidden from companies"
-          : "Marked coming soon",
-      confirmTarget.name,
-    );
     setConfirmAction(null);
     setConfirmTarget(null);
     setConfirming(false);
+    toast.success(
+      nextVisibility === "visible"
+        ? "Now visible to companies"
+        : nextVisibility === "hidden"
+          ? "Hidden from companies"
+          : "Marked coming soon",
+      targetName,
+    );
+
+    try {
+      await loadIntegrations();
+    } catch (error) {
+      toast.error(
+        "Catalogue refresh failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
-  function saveConnector(event: FormEvent) {
+  async function saveConnector(event: FormEvent) {
     event.preventDefault();
     if (!form.name.trim() || !form.provider.trim()) {
       toast.error("Missing details", "Name and provider are required.");
       return;
     }
-    if (form.capabilities.length === 0) {
+    if (form.features.length === 0) {
       toast.error(
-        "Select capabilities",
-        "Choose at least one import or sync capability.",
+        "Select features",
+        "Choose at least one feature for this connector.",
       );
       return;
     }
@@ -273,56 +496,76 @@ export function CompanyConnectorsPage() {
       return;
     }
 
-    setSaving(true);
-    const now = new Date().toISOString();
+    const dataImport = isDataImportSetup(
+      form.category,
+      editing?.config?.kind,
+    );
+    const googleSheets = isGoogleSheetsConnector(editing);
+    const payload = {
+      name: form.name.trim(),
+      provider: form.provider.trim(),
+      category: form.category,
+      visibility: form.visibility,
+      description: form.description.trim(),
+      features: form.features,
+      planAccess: form.planAccess,
+      docsUrl: form.docsUrl.trim(),
+      notes: form.notes.trim(),
+      logoUrl: form.logoUrl.trim() || null,
+      logoKey: null,
+      config: dataImport
+        ? {
+            kind: "data_import",
+            providerType: googleSheets ? "google_sheets" : "csv",
+            importTargets: orderedImportTargets(form.importTargets),
+            ...(googleSheets
+              ? {
+                  googleClientId: form.googleClientId.trim(),
+                  googleClientSecret: form.googleClientSecret.trim(),
+                }
+              : {}),
+          }
+        : editing?.config
+          ? { ...editing.config }
+          : {},
+    };
 
-    if (editing) {
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === editing.id
-            ? {
-                ...item,
-                name: form.name.trim(),
-                provider: form.provider.trim(),
-                category: form.category,
-                visibility: form.visibility,
-                description: form.description.trim(),
-                capabilities: form.capabilities,
-                planAccess: form.planAccess,
-                docsUrl: form.docsUrl.trim() || "#",
-                notes: form.notes.trim(),
-                updatedAt: now,
-              }
-            : item,
-        ),
+    setSaving(true);
+    try {
+      if (editing) {
+        await updatePlatformIntegration(editing.id, payload);
+      } else {
+        await createPlatformIntegration({
+          ...payload,
+          slug,
+          initials: initialsFromName(form.name),
+        });
+      }
+    } catch (error) {
+      toast.error(
+        editing ? "Update failed" : "Create failed",
+        error instanceof Error ? error.message : "Please try again.",
       );
-      toast.success("Connector updated", form.name.trim());
-    } else {
-      const created: CompanyConnectorRecord = {
-        id: `conn-${slug}-${Date.now()}`,
-        name: form.name.trim(),
-        slug,
-        provider: form.provider.trim(),
-        category: form.category,
-        visibility: form.visibility,
-        description: form.description.trim(),
-        initials: initialsFromName(form.name),
-        accent: "#051c3d",
-        capabilities: form.capabilities,
-        planAccess: form.planAccess,
-        companiesConnected: 0,
-        docsUrl: form.docsUrl.trim() || "#",
-        sortOrder: items.length + 1,
-        notes: form.notes.trim(),
-        updatedAt: now,
-      };
-      setItems((prev) => [...prev, created]);
-      toast.success("Connector added", created.name);
+      setSaving(false);
+      return;
     }
 
     setEditorOpen(false);
     setEditing(null);
     setSaving(false);
+    toast.success(
+      editing ? "Connector updated" : "Connector added",
+      payload.name,
+    );
+
+    try {
+      await loadIntegrations();
+    } catch (error) {
+      toast.error(
+        "Catalogue refresh failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   return (
@@ -400,7 +643,7 @@ export function CompanyConnectorsPage() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search connectors, providers, capabilities…"
+                placeholder="Search connectors, providers, features…"
                 className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
               />
             </label>
@@ -432,13 +675,26 @@ export function CompanyConnectorsPage() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
-          <EmptyState
-            title="No connectors match"
-            description="Try another search or clear filters to see the full catalog."
-            actionLabel="Clear filters"
-            onAction={clearFilters}
-          />
+        {loading && items.length === 0 ? (
+          <div className="px-6 py-16 text-center text-sm text-muted">
+            Loading connectors…
+          </div>
+        ) : filtered.length === 0 ? (
+          items.length === 0 ? (
+            <EmptyState
+              title="No connectors yet"
+              description="Add an integration to the catalogue so companies can see it."
+              actionLabel="Add connector"
+              onAction={openCreate}
+            />
+          ) : (
+            <EmptyState
+              title="No connectors match"
+              description="Try another search or clear filters to see the full catalog."
+              actionLabel="Clear filters"
+              onAction={clearFilters}
+            />
+          )
         ) : (
           <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((item) => (
@@ -448,12 +704,7 @@ export function CompanyConnectorsPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                      style={{ backgroundColor: item.accent }}
-                    >
-                      {item.initials}
-                    </div>
+                    <ConnectorMark item={item} />
                     <div className="min-w-0">
                       <h3 className="truncate text-base font-semibold text-navy">
                         {item.name}
@@ -474,7 +725,7 @@ export function CompanyConnectorsPage() {
                         label: "Edit",
                         onClick: () => openEdit(item),
                       },
-                      ...(item.visibility !== "Visible"
+                      ...(item.visibility !== "visible"
                         ? [
                             {
                               label: "Make visible",
@@ -488,7 +739,7 @@ export function CompanyConnectorsPage() {
                               tone: "warning" as const,
                             },
                           ]),
-                      ...(item.visibility !== "Coming soon"
+                      ...(item.visibility !== "coming_soon"
                         ? [
                             {
                               label: "Mark coming soon",
@@ -510,17 +761,17 @@ export function CompanyConnectorsPage() {
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {item.capabilities.slice(0, 3).map((capability) => (
+                  {item.features.slice(0, 3).map((feature) => (
                     <span
-                      key={capability}
+                      key={feature}
                       className="rounded-md bg-surface px-2 py-1 text-[11px] font-medium text-navy"
                     >
-                      {capability}
+                      {feature}
                     </span>
                   ))}
-                  {item.capabilities.length > 3 ? (
+                  {item.features.length > 3 ? (
                     <span className="rounded-md bg-surface px-2 py-1 text-[11px] font-medium text-muted">
-                      +{item.capabilities.length - 3}
+                      +{item.features.length - 3}
                     </span>
                   ) : null}
                 </div>
@@ -529,7 +780,7 @@ export function CompanyConnectorsPage() {
                   <p>
                     Plans:{" "}
                     <span className="font-medium text-navy">
-                      {formatPlanAccess(item.planAccess)}
+                      {formatPlanAccess(item.planAccess, planOptions)}
                     </span>
                   </p>
                   <p>
@@ -568,9 +819,12 @@ export function CompanyConnectorsPage() {
           onClose={() => setDetailTarget(null)}
         >
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <VisibilityPill visibility={detailTarget.visibility} />
-              <CategoryPill category={detailTarget.category} />
+            <div className="flex items-center gap-3">
+              <ConnectorMark item={detailTarget} size="lg" />
+              <div className="flex flex-wrap items-center gap-2">
+                <VisibilityPill visibility={detailTarget.visibility} />
+                <CategoryPill category={detailTarget.category} />
+              </div>
             </div>
 
             <p className="text-sm text-muted">{detailTarget.description}</p>
@@ -580,7 +834,7 @@ export function CompanyConnectorsPage() {
               <DetailField label="Slug" value={detailTarget.slug} />
               <DetailField
                 label="Plan access"
-                value={formatPlanAccess(detailTarget.planAccess)}
+                value={formatPlanAccess(detailTarget.planAccess, planOptions)}
               />
               <DetailField
                 label="Companies connected"
@@ -593,14 +847,45 @@ export function CompanyConnectorsPage() {
               <DetailField
                 label="Docs"
                 value={
-                  detailTarget.docsUrl === "#" ? "—" : detailTarget.docsUrl
+                  detailTarget.docsUrl && detailTarget.docsUrl !== "#"
+                    ? detailTarget.docsUrl
+                    : "—"
                 }
               />
               <DetailField
-                label="Capabilities"
-                value={detailTarget.capabilities.join(", ")}
+                label="Features"
+                value={
+                  detailTarget.features.length > 0
+                    ? detailTarget.features.join(", ")
+                    : "—"
+                }
                 className="sm:col-span-2"
               />
+              {detailTarget.config?.kind === "data_import" ? (
+                <DetailField
+                  label="Companies can import"
+                  value={
+                    detailTarget.config.importTargets &&
+                    detailTarget.config.importTargets.length > 0
+                      ? detailTarget.config.importTargets
+                          .map(importTargetLabel)
+                          .join(", ")
+                      : "None"
+                  }
+                  className="sm:col-span-2"
+                />
+              ) : null}
+              {isGoogleSheetsConnector(detailTarget) ? (
+                <DetailField
+                  label="Google OAuth"
+                  value={
+                    detailTarget.config?.googleClientId
+                      ? `Configured · ${detailTarget.config.googleClientId.slice(0, 18)}…`
+                      : "Client ID and Secret not set"
+                  }
+                  className="sm:col-span-2"
+                />
+              ) : null}
               <DetailField
                 label="Notes"
                 value={detailTarget.notes || "—"}
@@ -609,7 +894,7 @@ export function CompanyConnectorsPage() {
             </dl>
 
             <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              {detailTarget.visibility !== "Visible" ? (
+              {detailTarget.visibility !== "visible" ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -658,8 +943,8 @@ export function CompanyConnectorsPage() {
         >
           <form onSubmit={saveConnector} className="space-y-4">
             <p className="text-sm text-muted">
-              Demo catalog only — visibility and plan gates stay in this
-              session until the connectors API is wired.
+              Visibility and plan access control what companies see in their
+              integrations catalogue.
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -685,20 +970,111 @@ export function CompanyConnectorsPage() {
               />
             </div>
 
+            <div>
+              <FieldLabel>Logo</FieldLabel>
+              <p className="mt-1 text-xs text-muted">
+                Upload a square mark (PNG, JPEG, or WebP · max 5MB). Companies
+                see this logo in their integrations catalogue.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface text-xs font-bold text-muted">
+                  {form.logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- uploaded Cloudinary mark
+                    <img
+                      src={form.logoUrl}
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                  ) : (
+                    "Logo"
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <label
+                    className={`rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface ${
+                      logoUploading || saving
+                        ? "pointer-events-none opacity-60"
+                        : "cursor-pointer"
+                    }`}
+                  >
+                    {logoUploading ? "Uploading…" : "Upload logo"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={logoUploading || saving}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        setLogoUploading(true);
+                        void uploadPlatformIntegrationLogo(file)
+                          .then((uploaded) => {
+                            setForm((prev) => ({
+                              ...prev,
+                              logoUrl: uploaded.url,
+                            }));
+                            toast.success(
+                              "Logo uploaded",
+                              "Save the connector to publish it to companies.",
+                            );
+                          })
+                          .catch((error) => {
+                            toast.error(
+                              "Logo upload failed",
+                              error instanceof Error
+                                ? error.message
+                                : "Please try again.",
+                            );
+                          })
+                          .finally(() => setLogoUploading(false));
+                      }}
+                    />
+                  </label>
+                  {form.logoUrl ? (
+                    <button
+                      type="button"
+                      disabled={logoUploading || saving}
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, logoUrl: "" }))
+                      }
+                      className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee] disabled:opacity-60"
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <FieldLabel>Category</FieldLabel>
                 <CustomSelect
                   value={form.category}
                   onChange={(value) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      category: value as ConnectorCategory,
-                    }))
+                    setForm((prev) => {
+                      const category = value as ConnectorCategory;
+                      const turningOnDataImport =
+                        category === "Data import" &&
+                        prev.category !== "Data import";
+                      const hasSavedTargetList = Array.isArray(
+                        editing?.config?.importTargets,
+                      );
+                      const shouldDefaultAll =
+                        turningOnDataImport &&
+                        prev.importTargets.length === 0 &&
+                        !hasSavedTargetList;
+                      return {
+                        ...prev,
+                        category,
+                        importTargets: shouldDefaultAll
+                          ? [...allCsvImportTargets]
+                          : prev.importTargets,
+                      };
+                    })
                   }
-                  options={connectorCategoryOptions.filter(
-                    (option) => option.value !== "all",
-                  )}
+                  options={editorCategoryOptions}
                 />
               </div>
               <div>
@@ -729,35 +1105,113 @@ export function CompanyConnectorsPage() {
             />
 
             <div>
-              <FieldLabel>Capabilities</FieldLabel>
+              <FieldLabel>Features</FieldLabel>
               <div className="mt-2 flex flex-wrap gap-2">
-                {connectorCapabilityOptions.map((capability) => {
-                  const active = form.capabilities.includes(capability);
+                {featureChoices.map((feature) => {
+                  const active = form.features.includes(feature);
                   return (
                     <button
-                      key={capability}
+                      key={feature}
                       type="button"
-                      onClick={() => toggleCapability(capability)}
+                      onClick={() => toggleFeature(feature)}
                       className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                         active
                           ? "bg-primary text-white"
                           : "bg-surface text-muted hover:text-navy"
                       }`}
                     >
-                      {capability}
+                      {feature}
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-2 text-xs text-muted">
-                Leave plan boxes unchecked to show on all plans.
-              </p>
             </div>
+
+            {isDataImportSetup(form.category, editing?.config?.kind) ? (
+              <div className="space-y-4">
+                {isGoogleSheetsConnector(editing) ? (
+                  <div className="rounded-xl border border-border bg-surface/40 p-4">
+                    <p className="text-sm font-semibold text-navy">
+                      Google OAuth app
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      From Google Cloud Console. Redirect URI must be{" "}
+                      <span className="font-mono text-[11px] text-navy">
+                        {"{API_PUBLIC_URL}/api/v1/integrations/google/callback"}
+                      </span>
+                      .
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <FieldInput
+                        id="google-client-id"
+                        label="Client ID"
+                        value={form.googleClientId}
+                        onChange={(value) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            googleClientId: value,
+                          }))
+                        }
+                        placeholder="xxxxx.apps.googleusercontent.com"
+                      />
+                      <FieldInput
+                        id="google-client-secret"
+                        label="Client Secret"
+                        type="password"
+                        value={form.googleClientSecret}
+                        onChange={(value) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            googleClientSecret: value,
+                          }))
+                        }
+                        placeholder="GOCSPX-…"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+                <div className="rounded-xl border border-border bg-surface/40 p-4">
+                  <p className="text-sm font-semibold text-navy">
+                    What companies can import
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    Turn on the spreadsheet imports this connector unlocks for
+                    company workspaces.
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {csvImportTargetOptions.map((option) => {
+                      const checked = form.importTargets.includes(option.value);
+                      return (
+                        <label
+                          key={option.value}
+                          className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-white px-3 py-2.5 hover:bg-surface/60"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleImportTarget(option.value)}
+                            className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                          />
+                          <span>
+                            <span className="block text-sm font-semibold text-navy">
+                              {option.label}
+                            </span>
+                            <span className="block text-xs text-muted">
+                              {option.description}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             <div>
               <FieldLabel>Plan access</FieldLabel>
               <div className="mt-2 flex flex-wrap gap-2">
-                {connectorPlanOptions.map((plan) => {
+                {planOptions.map((plan) => {
                   const active = form.planAccess.includes(plan.value);
                   return (
                     <button
@@ -775,6 +1229,9 @@ export function CompanyConnectorsPage() {
                   );
                 })}
               </div>
+              <p className="mt-2 text-xs text-muted">
+                Leave plan boxes unchecked to show on all plans.
+              </p>
             </div>
 
             <FieldInput

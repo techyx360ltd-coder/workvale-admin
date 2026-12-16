@@ -22,8 +22,10 @@ import {
   createSubscriptionPlan,
   deactivateSubscriptionPlan,
   deleteSubscriptionPlan,
+  getSubscriptionModuleCatalog,
   listSubscriptionPlans,
   updateSubscriptionPlan,
+  type ApiPlanModuleOption,
   type ApiSubscriptionPlan,
   type ApiSubscriptionPlanAccent,
 } from "@/lib/api";
@@ -48,7 +50,10 @@ type PlanFormState = {
   annualPrice: string;
   employeeAllowance: string;
   trialDays: string;
+  maxApiKeys: string;
+  maxWebhooks: string;
   featuresText: string;
+  modules: string[];
   status: PlanStatus;
   isPopular: boolean;
 };
@@ -61,7 +66,10 @@ const emptyForm: PlanFormState = {
   annualPrice: "",
   employeeAllowance: "",
   trialDays: "14",
+  maxApiKeys: "0",
+  maxWebhooks: "0",
   featuresText: "",
+  modules: [],
   status: "Active",
   isPopular: false,
 };
@@ -110,6 +118,9 @@ function mapPlan(plan: ApiSubscriptionPlan): SubscriptionPlanRecord {
     employeeAllowance: plan.employeeAllowance,
     trialDays: plan.trialDays,
     features: plan.features?.length ? plan.features : ["Core platform access"],
+    modules: plan.modules ? [...plan.modules] : [],
+    maxApiKeys: plan.maxApiKeys ?? plan.limits?.maxApiKeys ?? 0,
+    maxWebhooks: plan.maxWebhooks ?? plan.limits?.maxWebhooks ?? 0,
     status: plan.status === "active" ? "Active" : "Inactive",
     isPopular: plan.isPopular,
     accent: mapAccent(plan.accent),
@@ -162,12 +173,23 @@ export function SubscriptionPlansPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const [confirmTarget, setConfirmTarget] =
     useState<SubscriptionPlanRecord | null>(null);
+  const [planGatedModules, setPlanGatedModules] = useState<
+    ApiPlanModuleOption[]
+  >([]);
+  const [alwaysOnModules, setAlwaysOnModules] = useState<
+    ApiPlanModuleOption[]
+  >([]);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await listSubscriptionPlans();
+      const [data, catalog] = await Promise.all([
+        listSubscriptionPlans(),
+        getSubscriptionModuleCatalog(),
+      ]);
       setPlans(data.map(mapPlan));
+      setPlanGatedModules(catalog.planGated);
+      setAlwaysOnModules(catalog.alwaysOn);
     } catch (error) {
       toast.error(
         "Could not load plans",
@@ -181,6 +203,12 @@ export function SubscriptionPlansPage() {
   useEffect(() => {
     void loadPlans();
   }, [loadPlans]);
+
+  const moduleLabel = useCallback(
+    (id: string) =>
+      planGatedModules.find((module) => module.id === id)?.label ?? id,
+    [planGatedModules],
+  );
 
   const stats = useMemo(() => {
     const active = plans.filter((plan) => plan.status === "Active").length;
@@ -233,7 +261,10 @@ export function SubscriptionPlansPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      modules: [],
+    });
     setEditorOpen(true);
   }
 
@@ -251,11 +282,26 @@ export function SubscriptionPlansPage() {
       annualPrice: plan.annualPrice > 0 ? String(plan.annualPrice) : "",
       employeeAllowance: String(plan.employeeAllowance),
       trialDays: String(plan.trialDays),
+      maxApiKeys: String(plan.maxApiKeys ?? 0),
+      maxWebhooks: String(plan.maxWebhooks ?? 0),
       featuresText: plan.features.join("\n"),
+      modules: [...plan.modules],
       status: plan.status,
       isPopular: plan.isPopular,
     });
     setEditorOpen(true);
+  }
+
+  function toggleModule(moduleId: string) {
+    setForm((prev) => {
+      const exists = prev.modules.includes(moduleId);
+      return {
+        ...prev,
+        modules: exists
+          ? prev.modules.filter((item) => item !== moduleId)
+          : [...prev.modules, moduleId],
+      };
+    });
   }
 
   async function savePlan(event: FormEvent) {
@@ -275,6 +321,8 @@ export function SubscriptionPlansPage() {
     const annualPrice = parseOptionalNumber(form.annualPrice);
     const employeeAllowance = parseOptionalNumber(form.employeeAllowance);
     const trialDays = parseOptionalNumber(form.trialDays);
+    const maxApiKeys = parseOptionalNumber(form.maxApiKeys) ?? 0;
+    const maxWebhooks = parseOptionalNumber(form.maxWebhooks) ?? 0;
     const features = parseFeatures(form.featuresText);
     const apiStatus = form.status === "Active" ? "active" : "inactive";
 
@@ -290,8 +338,11 @@ export function SubscriptionPlansPage() {
           annualPrice,
           employeeAllowance,
           trialDays,
+          maxApiKeys,
+          maxWebhooks,
           features:
             features.length > 0 ? features : ["Core platform access"],
+          modules: form.modules,
           status: apiStatus,
           isPopular: form.isPopular,
         });
@@ -311,8 +362,11 @@ export function SubscriptionPlansPage() {
           annualPrice,
           employeeAllowance,
           trialDays,
+          maxApiKeys,
+          maxWebhooks,
           features:
             features.length > 0 ? features : ["Core platform access"],
+          modules: form.modules,
           status: apiStatus,
           isPopular: form.isPopular,
         });
@@ -613,6 +667,26 @@ export function SubscriptionPlansPage() {
                         />
                       </div>
 
+                      {plan.modules.length > 0 ? (
+                        <p className="mt-4 text-xs text-muted">
+                          <span className="font-semibold text-navy">
+                            {plan.modules.length} modules
+                          </span>
+                          {": "}
+                          {plan.modules
+                            .slice(0, 4)
+                            .map((id) => moduleLabel(id))
+                            .join(", ")}
+                          {plan.modules.length > 4
+                            ? ` +${plan.modules.length - 4}`
+                            : ""}
+                        </p>
+                      ) : (
+                        <p className="mt-4 text-xs text-muted">
+                          No plan-gated modules selected
+                        </p>
+                      )}
+
                       <ul className="mt-4 space-y-2">
                         {plan.features.slice(0, 5).map((feature) => (
                           <li
@@ -733,17 +807,80 @@ export function SubscriptionPlansPage() {
                 }
                 placeholder="e.g. 14"
               />
+              <FieldInput
+                id="maxApiKeys"
+                label="Max API keys (0 = unlimited)"
+                type="number"
+                value={form.maxApiKeys}
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, maxApiKeys: value }))
+                }
+                placeholder="0"
+              />
+              <FieldInput
+                id="maxWebhooks"
+                label="Max webhooks (0 = unlimited)"
+                type="number"
+                value={form.maxWebhooks}
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, maxWebhooks: value }))
+                }
+                placeholder="0"
+              />
             </div>
 
             <FieldTextarea
               id="planFeatures"
-              label="Features"
+              label="Marketing features"
               value={form.featuresText}
               onChange={(value) =>
                 setForm((prev) => ({ ...prev, featuresText: value }))
               }
               placeholder={"One feature per line\nUp to 250 employees\nPriority support"}
             />
+
+            <div className="rounded-xl border border-border bg-surface/40 p-4">
+              <p className="text-sm font-semibold text-navy">
+                Included modules
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                What companies on this plan can use. Free Trial is configured
+                here like any other plan. Dashboard, administration, and
+                communication stay available on every plan.
+              </p>
+              {alwaysOnModules.length > 0 ? (
+                <p className="mt-2 text-xs text-muted">
+                  Always on:{" "}
+                  {alwaysOnModules.map((module) => module.label).join(", ")}
+                </p>
+              ) : null}
+              <div className="mt-3 space-y-2">
+                {planGatedModules.map((module) => {
+                  const checked = form.modules.includes(module.id);
+                  return (
+                    <label
+                      key={module.id}
+                      className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-white px-3 py-2.5 hover:bg-surface/60"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleModule(module.id)}
+                        className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-navy">
+                          {module.label}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {module.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <FieldSelect
