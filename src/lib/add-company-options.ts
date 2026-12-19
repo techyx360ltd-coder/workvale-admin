@@ -98,6 +98,7 @@ export type AddCompanyFormState = {
   registrationNumber: string;
   businessType: string;
   industry: string;
+  businessCategoryId: string;
   companyEmail: string;
   companyPhone: string;
   website: string;
@@ -118,6 +119,7 @@ export type AddCompanyFormState = {
   employeeAllowance: string;
   initialSubscriptionStatus: string;
   logoFileName: string;
+  logoUrl: string;
   primaryColour: string;
   secondaryColour: string;
   workspaceName: string;
@@ -132,6 +134,7 @@ export const initialAddCompanyForm: AddCompanyFormState = {
   registrationNumber: "",
   businessType: "",
   industry: "",
+  businessCategoryId: "",
   companyEmail: "",
   companyPhone: "",
   website: "",
@@ -152,6 +155,7 @@ export const initialAddCompanyForm: AddCompanyFormState = {
   employeeAllowance: "",
   initialSubscriptionStatus: "Active",
   logoFileName: "",
+  logoUrl: "",
   primaryColour: "#08BB1E",
   secondaryColour: "#051C3D",
   workspaceName: "",

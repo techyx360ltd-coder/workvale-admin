@@ -17,11 +17,12 @@ import {
 } from "@/components/dashboard/nav-icons";
 import { SupportTicketUnreadBadge } from "@/components/dashboard/support-ticket-stats-provider";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
+import { useAdminSession } from "@/components/dashboard/admin-session-provider";
 import { useLogout } from "@/components/dashboard/logout-provider";
 import {
   adminFooterLinks,
-  adminNavSections,
   findSectionIdForPath,
+  visibleAdminNavSections,
 } from "@/lib/admin-nav";
 
 const sectionIcons = {
@@ -47,6 +48,8 @@ function ChevronIcon({ open }: { open: boolean }) {
 export function Sidebar() {
   const pathname = usePathname();
   const { requestLogout } = useLogout();
+  const { can } = useAdminSession();
+  const navSections = visibleAdminNavSections(can);
   const [openSectionId, setOpenSectionId] = useState(() =>
     findSectionIdForPath(pathname),
   );
@@ -76,7 +79,7 @@ export function Sidebar() {
       </div>
 
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-2">
-        {adminNavSections.map((section) => {
+        {navSections.map((section) => {
           const open = openSectionId === section.id;
           const isLeafLink = Boolean(section.href) && section.items.length === 0;
           const sectionHasActive = isLeafLink

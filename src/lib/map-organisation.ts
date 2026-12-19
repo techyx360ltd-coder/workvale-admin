@@ -130,6 +130,8 @@ function mapFormVerification(
 function mapFormPlan(
   value: string,
 ): ApiOrganisationSubscriptionPlan | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
   const map: Record<string, ApiOrganisationSubscriptionPlan> = {
     "Free Trial": "free-trial",
     Starter: "starter",
@@ -137,7 +139,13 @@ function mapFormPlan(
     Professional: "professional",
     Enterprise: "enterprise",
   };
-  return map[value];
+  return (
+    map[trimmed] ??
+    trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+  );
 }
 
 function mapFormSubscriptionStatus(
@@ -162,6 +170,7 @@ export function mapAddCompanyFormToPayload(
     registrationNumber: form.registrationNumber.trim() || undefined,
     businessType: form.businessType || undefined,
     industry: form.industry || undefined,
+    businessCategoryId: form.businessCategoryId || undefined,
     email: form.companyEmail.trim() || undefined,
     phone: form.companyPhone.trim() || undefined,
     website: form.website.trim() || undefined,
@@ -182,6 +191,7 @@ export function mapAddCompanyFormToPayload(
       ? allowance
       : undefined,
     allowCompanyAccess: form.allowCompanyAccess !== "Disabled",
+    logoUrl: form.logoUrl || undefined,
     primaryColour: form.primaryColour || undefined,
     secondaryColour: form.secondaryColour || undefined,
     workspaceName: form.workspaceName.trim() || undefined,
@@ -238,6 +248,7 @@ export function mapOrganisationToAddCompanyForm(
     businessType: organisation.businessType ?? "",
     industry:
       organisation.businessCategory?.name ?? organisation.industry ?? "",
+    businessCategoryId: organisation.businessCategoryId ?? "",
     companyEmail: organisation.email ?? "",
     companyPhone: organisation.phone ?? "",
     website: organisation.website ?? "",
@@ -264,7 +275,8 @@ export function mapOrganisationToAddCompanyForm(
     initialSubscriptionStatus: organisation.subscriptionStatus
       ? subscriptionLabels[organisation.subscriptionStatus] ?? "Active"
       : "Active",
-    logoFileName: "",
+    logoFileName: organisation.logoUrl ? "Current logo" : "",
+    logoUrl: organisation.logoUrl ?? "",
     // Primary = accent (buttons/links); secondary = supporting brand.
     // Never swap these — company chrome uses fixed navy, not secondary.
     primaryColour: organisation.primaryColour ?? "#08BB1E",
@@ -291,6 +303,7 @@ export function mapOrganisationToUpdatePayload(
     registrationNumber: created.registrationNumber ?? null,
     businessType: created.businessType ?? null,
     industry: created.industry ?? null,
+    businessCategoryId: created.businessCategoryId ?? null,
     email: created.email ?? null,
     phone: created.phone ?? null,
     website: created.website ?? null,
@@ -308,6 +321,7 @@ export function mapOrganisationToUpdatePayload(
     employeeAllowance: created.employeeAllowance ?? null,
     allowCompanyAccess: created.allowCompanyAccess,
     primaryColour: created.primaryColour ?? null,
+    logoUrl: created.logoUrl ?? null,
     secondaryColour: created.secondaryColour ?? null,
     workspaceName: created.workspaceName ?? null,
   };

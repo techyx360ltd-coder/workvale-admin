@@ -8,6 +8,7 @@ import { CustomSelect } from "@/components/ui/custom-select";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
+  activateOrganisation,
   deactivateOrganisation,
   deleteOrganisation,
   listOrganisations,
@@ -25,7 +26,7 @@ import {
 import { mapOrganisationToCompany } from "@/lib/map-organisation";
 import { toast } from "@/lib/toast";
 
-type ConfirmAction = "suspend" | "deactivate" | "delete" | null;
+type ConfirmAction = "activate" | "suspend" | "deactivate" | "delete" | null;
 
 function formatEmployees(count: number) {
   return count.toLocaleString();
@@ -219,6 +220,15 @@ export function CompaniesPage() {
         setCompanies((prev) =>
           prev.filter((company) => company.id !== confirmTarget.id),
         );
+      } else if (confirmAction === "activate") {
+        const updated = await activateOrganisation(confirmTarget.id);
+        setCompanies((prev) =>
+          prev.map((company) =>
+            company.id === confirmTarget.id
+              ? mapOrganisationToCompany(updated)
+              : company,
+          ),
+        );
       } else if (confirmAction === "suspend") {
         const updated = await suspendOrganisation(confirmTarget.id);
         setCompanies((prev) =>
@@ -240,6 +250,7 @@ export function CompaniesPage() {
       }
 
       const labels = {
+        activate: "Company reactivated",
         suspend: "Company suspended",
         deactivate: "Company deactivated",
         delete: "Company deleted",
@@ -273,7 +284,33 @@ export function CompaniesPage() {
         <div className="flex shrink-0 flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => toast.info("Export", "Company export will be available next.")}
+            onClick={() => {
+              if (filtered.length === 0) {
+                toast.info("Nothing to export", "No companies match your filters.");
+                return;
+              }
+              const headers = ["Name", "Industry", "Country", "Plan", "Status", "Verification", "Email"];
+              const esc = (v: unknown) => {
+                const s = String(v ?? "");
+                return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+              };
+              const csv = [
+                headers.map(esc).join(","),
+                ...filtered.map((c) =>
+                  [c.name, c.industry, c.country, c.subscriptionPlan, c.accountStatus, c.verification, c.email]
+                    .map(esc)
+                    .join(","),
+                ),
+              ].join("\r\n");
+              const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "workvale-companies.csv";
+              a.click();
+              URL.revokeObjectURL(url);
+              toast.success("Export downloaded", `Exported ${filtered.length} companies.`);
+            }}
             className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
           >
             Export
@@ -545,6 +582,16 @@ export function CompaniesPage() {
                             label: "View Employees",
                             onClick: () => openProfile(company, "employees"),
                           },
+                          ...(company.accountStatus !== "Active"
+                            ? [
+                                {
+                                  label: "Reactivate Company",
+                                  separatorBefore: true,
+                                  onClick: () =>
+                                    requestConfirm(company, "activate"),
+                                },
+                              ]
+                            : []),
                           {
                             label: "Suspend Company",
                             tone: "warning",
@@ -675,6 +722,11 @@ function ConfirmModal({
   onConfirm: () => void;
 }) {
   const copy = {
+    activate: {
+      title: "Reactivate company?",
+      body: `Restore platform access for ${companyName}.`,
+      confirm: "Reactivate Company",
+    },
     suspend: {
       title: "Suspend company?",
       body: `Temporarily restrict platform access for ${companyName}.`,

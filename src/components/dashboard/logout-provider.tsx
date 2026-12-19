@@ -10,8 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import { LogoutModal } from "@/components/dashboard/logout-modal";
-import { getAdminToken, logoutRequest } from "@/lib/api";
+import { AdminSessionProvider } from "@/components/dashboard/admin-session-provider";
+import { type AdminMe, fetchAdminMe, logoutRequest } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { useIdleSignOut } from "@/lib/use-idle-sign-out";
 
 type LogoutContextValue = {
   requestLogout: () => void;
@@ -82,24 +84,43 @@ export function LogoutProvider({ children }: { children: ReactNode }) {
 }
 
 export function AdminAuthGate({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false);
+  const [me, setMe] = useState<AdminMe | null>(null);
 
   useEffect(() => {
-    if (!getAdminToken()) {
-      window.location.replace("/login");
-      return;
-    }
-    setReady(true);
+    let cancelled = false;
+    void fetchAdminMe().then(async (user) => {
+      if (cancelled) return;
+      if (!user || !user.isPlatformUser) {
+        // Also clears a stale session marker so the proxy stops letting us in.
+        await logoutRequest();
+        const next = `${window.location.pathname}${window.location.search}`;
+        window.location.replace(`/login?next=${encodeURIComponent(next)}`);
+        return;
+      }
+      setMe(user);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  if (!me) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface text-sm text-muted">
+        Checking session…
+      </div>
+    );
+  }
+
   return (
-    <LogoutProvider>
-      {ready ? null : (
-        <div className="flex min-h-screen items-center justify-center bg-surface text-sm text-muted">
-          Checking session…
-        </div>
-      )}
-      <div className={ready ? "contents" : "hidden"}>{children}</div>
-    </LogoutProvider>
+    <AdminSessionProvider me={me}>
+      <IdleSignOut timeoutSeconds={me.sessionIdleTimeoutSeconds} />
+      <LogoutProvider>{children}</LogoutProvider>
+    </AdminSessionProvider>
   );
+}
+
+function IdleSignOut({ timeoutSeconds }: { timeoutSeconds?: number | null }) {
+  useIdleSignOut(timeoutSeconds);
+  return null;
 }

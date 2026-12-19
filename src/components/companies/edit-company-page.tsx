@@ -28,7 +28,9 @@ import {
 import {
   getOrganisation,
   listBusinessCategories,
+  listSubscriptionPlans,
   updateOrganisation,
+  type ApiBusinessCategory,
 } from "@/lib/api";
 import {
   mapOrganisationToAddCompanyForm,
@@ -45,17 +47,28 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
   const [form, setForm] = useState<AddCompanyFormState>(initialAddCompanyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [categories, setCategories] = useState<ApiBusinessCategory[]>([]);
   const [industryChoices, setIndustryChoices] = useState<string[]>([
     ...industryOptions,
+  ]);
+  const [planChoices, setPlanChoices] = useState<string[]>([
+    ...subscriptionPlanOptions,
   ]);
   const isNigeria = form.country === "Nigeria";
   const cityOptions = isNigeria ? citiesForNigeriaState(form.state) : [];
 
   useEffect(() => {
     void listBusinessCategories({ status: "active" })
-      .then((categories) => {
-        const names = categories.map((category) => category.name);
+      .then((rows) => {
+        setCategories(rows);
+        const names = rows.map((category) => category.name);
         if (names.length > 0) setIndustryChoices(names);
+      })
+      .catch(() => undefined);
+    void listSubscriptionPlans({ status: "active" })
+      .then((plans) => {
+        const names = plans.map((plan) => plan.name).filter(Boolean);
+        if (names.length > 0) setPlanChoices(names);
       })
       .catch(() => undefined);
   }, []);
@@ -187,7 +200,14 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
             id="industry"
             label="Industry"
             value={form.industry}
-            onChange={(v) => update("industry", v)}
+            onChange={(v) => {
+              const match = categories.find((c) => c.name === v);
+              setForm((prev) => ({
+                ...prev,
+                industry: v,
+                businessCategoryId: match?.id ?? "",
+              }));
+            }}
             options={industryChoices}
           />
           <FieldInput
@@ -277,7 +297,7 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
             label="Plan"
             value={form.subscriptionPlan}
             onChange={(v) => update("subscriptionPlan", v)}
-            options={subscriptionPlanOptions}
+            options={planChoices}
           />
           <FieldSelect
             id="billingCycle"

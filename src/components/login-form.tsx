@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
-import { ADMIN_TOKEN_KEY, loginRequest } from "@/lib/api";
+import { FormEvent, useEffect, useState } from "react";
+import { clearAdminSession, loginRequest, verifyMfaRequest } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import {
   EyeIcon,
@@ -17,6 +17,24 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "idle") {
+      toast.info(
+        "Signed out for inactivity",
+        "Sign in again to continue where you left off.",
+      );
+    }
+  }, []);
+
+  function finishSignIn() {
+    clearAdminSession();
+    toast.success("Welcome back", "You are signed in successfully.");
+    const next = new URLSearchParams(window.location.search).get("next");
+    router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -25,16 +43,13 @@ export function LoginForm() {
     try {
       const result = await loginRequest(email.trim(), password);
 
-      if ("mfaRequired" in result && result.mfaRequired) {
-        toast.info("MFA required", "Complete verification to finish signing in.");
+      if (result.mfaRequired) {
+        setMfaToken(result.mfaToken);
+        setMfaCode("");
         return;
       }
 
-      if ("accessToken" in result) {
-        window.localStorage.setItem(ADMIN_TOKEN_KEY, result.accessToken);
-        toast.success("Welcome back", "You are signed in successfully.");
-        router.push("/dashboard");
-      }
+      finishSignIn();
     } catch (err) {
       toast.error(
         "Login failed",
@@ -43,6 +58,83 @@ export function LoginForm() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function onVerifyMfa(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!mfaToken) return;
+    setLoading(true);
+    try {
+      await verifyMfaRequest(mfaToken, mfaCode.trim());
+      finishSignIn();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Try again.";
+      if (/expired|invalid mfa token/i.test(message)) {
+        setMfaToken(null);
+        toast.error("Verification expired", "Sign in again to get a new code prompt.");
+      } else {
+        toast.error("Verification failed", message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (mfaToken) {
+    return (
+      <form
+        onSubmit={onVerifyMfa}
+        className="animate-soft-scale delay-2 flex w-full max-w-[420px] flex-col rounded-[2rem] bg-card px-8 py-10 shadow-[0_24px_60px_rgba(5,28,61,0.14)] sm:px-10 sm:py-12"
+      >
+        <div className="text-center">
+          <p className="font-[family-name:var(--font-syne)] text-sm font-bold tracking-wide text-primary uppercase">
+            Two-step verification
+          </p>
+          <h1 className="mt-2 text-[1.65rem] font-bold tracking-tight text-navy sm:text-[1.85rem]">
+            Enter your code
+          </h1>
+          <p className="mt-3 text-sm text-slate">
+            Open your authenticator app and enter the 6-digit code, or use one
+            of your recovery codes.
+          </p>
+        </div>
+
+        <label className="mt-9 block">
+          <span className="mb-2 block text-sm font-semibold text-navy">
+            Verification code
+          </span>
+          <input
+            type="text"
+            name="code"
+            inputMode="text"
+            autoComplete="one-time-code"
+            autoFocus
+            required
+            maxLength={20}
+            value={mfaCode}
+            onChange={(event) => setMfaCode(event.target.value)}
+            placeholder="123456"
+            className="h-12 w-full rounded-xl border border-border bg-input px-4 text-center text-lg tracking-[0.3em] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </label>
+
+        <button
+          type="submit"
+          disabled={loading || mfaCode.trim().length < 6}
+          className="mt-6 h-12 w-full rounded-xl bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          {loading ? "Verifying…" : "Verify and sign in"}
+        </button>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => setMfaToken(null)}
+          className="mt-3 text-sm font-semibold text-slate transition hover:text-navy"
+        >
+          Back to sign in
+        </button>
+      </form>
+    );
   }
 
   return (

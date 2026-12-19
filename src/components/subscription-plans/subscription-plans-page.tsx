@@ -331,7 +331,6 @@ export function SubscriptionPlansPage() {
       if (editing) {
         const updated = await updateSubscriptionPlan(editing.id, {
           name: form.name.trim(),
-          slug: nextSlug,
           tagline: form.tagline.trim() || undefined,
           description: form.description.trim() || undefined,
           monthlyPrice,

@@ -37,9 +37,12 @@ import {
   createOrganisation,
   getOrganisation,
   listBusinessCategories,
+  listSubscriptionPlans,
   publishOrganisation,
   saveOrganisationDraft,
+  type ApiBusinessCategory,
 } from "@/lib/api";
+import { uploadPlatformIntegrationLogo } from "@/lib/integration-logo-upload";
 import {
   mapAddCompanyFormToDraftPayload,
   mapAddCompanyFormToPayload,
@@ -92,21 +95,33 @@ export function AddCompanyWizard({
   const [submitting, setSubmitting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(Boolean(initialDraftId));
+  const [categories, setCategories] = useState<ApiBusinessCategory[]>([]);
   const [industryChoices, setIndustryChoices] = useState<string[]>([
     ...industryOptions,
   ]);
+  const [planChoices, setPlanChoices] = useState<string[]>([
+    ...subscriptionPlanOptions,
+  ]);
+  const [logoUploading, setLogoUploading] = useState(false);
   const isNigeria = form.country === "Nigeria";
   const cityOptions = isNigeria ? citiesForNigeriaState(form.state) : [];
 
   useEffect(() => {
     void listBusinessCategories({ status: "active" })
-      .then((categories) => {
-        const names = categories.map((category) => category.name);
+      .then((rows) => {
+        setCategories(rows);
+        const names = rows.map((category) => category.name);
         if (names.length > 0) setIndustryChoices(names);
       })
       .catch(() => {
         // Keep static industry fallbacks if categories cannot load.
       });
+    void listSubscriptionPlans({ status: "active" })
+      .then((plans) => {
+        const names = plans.map((plan) => plan.name).filter(Boolean);
+        if (names.length > 0) setPlanChoices(names);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -352,7 +367,14 @@ export function AddCompanyWizard({
                     label="Industry"
                     required
                     value={form.industry}
-                    onChange={(v) => updateField(setForm, "industry", v)}
+                    onChange={(v) => {
+                      const match = categories.find((c) => c.name === v);
+                      setForm((prev) => ({
+                        ...prev,
+                        industry: v,
+                        businessCategoryId: match?.id ?? "",
+                      }));
+                    }}
                     options={industryChoices}
                     placeholder="Select industry"
                   />
@@ -550,7 +572,7 @@ export function AddCompanyWizard({
                           : {}),
                       }))
                     }
-                    options={subscriptionPlanOptions}
+                    options={planChoices}
                     placeholder="Select subscription plan"
                   />
                   <FieldSelect
@@ -622,23 +644,42 @@ export function AddCompanyWizard({
                     </label>
                     <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border bg-surface px-4 py-8 text-center transition hover:border-primary/40">
                       <span className="text-sm font-semibold text-navy">
-                        {form.logoFileName || "Upload company logo"}
+                        {logoUploading
+                          ? "Uploading logo…"
+                          : form.logoFileName || "Upload company logo"}
                       </span>
                       <span className="mt-1 text-xs text-muted">
-                        Upload a PNG, JPG or SVG file. Recommended dimensions: 500
-                        × 500px.
+                        Upload a PNG, JPG or WebP file (max 5MB). Recommended
+                        dimensions: 500 × 500px.
                       </span>
                       <input
                         type="file"
-                        accept=".png,.jpg,.jpeg,.svg"
+                        accept=".png,.jpg,.jpeg,.webp"
+                        disabled={logoUploading}
                         className="hidden"
-                        onChange={(event) => {
+                        onChange={async (event) => {
                           const file = event.target.files?.[0];
-                          updateField(
-                            setForm,
-                            "logoFileName",
-                            file?.name ?? "",
-                          );
+                          if (!file) return;
+                          setLogoUploading(true);
+                          try {
+                            const uploaded =
+                              await uploadPlatformIntegrationLogo(file);
+                            setForm((prev) => ({
+                              ...prev,
+                              logoFileName: file.name,
+                              logoUrl: uploaded.url,
+                            }));
+                            toast.success("Logo uploaded", file.name);
+                          } catch (err) {
+                            toast.error(
+                              "Logo upload failed",
+                              err instanceof Error
+                                ? err.message
+                                : "Please try again.",
+                            );
+                          } finally {
+                            setLogoUploading(false);
+                          }
                         }}
                       />
                     </label>

@@ -10,13 +10,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { io, type Socket } from "socket.io-client";
+import type { Socket } from "socket.io-client";
 import {
-  getAdminToken,
   getSupportTicketsStats,
-  REALTIME_BASE,
   type ApiInAppNotification,
 } from "@/lib/api";
+import { useAdminSession } from "@/components/dashboard/admin-session-provider";
+import { createRealtimeSocket } from "@/lib/realtime";
 import {
   SUPPORT_TICKETS_STATS_EVENT,
   type SupportTicketsStatsSnapshot,
@@ -39,15 +39,17 @@ export function SupportTicketStatsProvider({
     unread: 0,
   });
   const socketRef = useRef<Socket | null>(null);
+  const canReadSupport = useAdminSession().can("support_tickets.read");
 
   const refresh = useCallback(async () => {
+    if (!canReadSupport) return;
     try {
       const result = await getSupportTicketsStats();
       setStats({ open: result.open, unread: result.unread });
     } catch {
       // Keep the last known counts on transient failures.
     }
-  }, []);
+  }, [canReadSupport]);
 
   useEffect(() => {
     void refresh();
@@ -81,13 +83,8 @@ export function SupportTicketStatsProvider({
   }, [refresh]);
 
   useEffect(() => {
-    const token = getAdminToken();
-    if (!token) return;
-
-    const socket = io(`${REALTIME_BASE}/realtime`, {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    });
+    if (!canReadSupport) return;
+    const socket = createRealtimeSocket();
     socketRef.current = socket;
 
     socket.on("connect", () => {
@@ -119,7 +116,7 @@ export function SupportTicketStatsProvider({
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [refresh]);
+  }, [canReadSupport, refresh]);
 
   const value = useMemo(
     () => ({

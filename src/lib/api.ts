@@ -5,10 +5,18 @@ export const REALTIME_BASE =
   process.env.NEXT_PUBLIC_REALTIME_URL ??
   API_BASE.replace(/\/api\/v1\/?$/, "");
 
-export const ADMIN_TOKEN_KEY = "workvale_admin_token";
+/** Pre-cookie storage key; only cleared now so old tokens do not linger. */
+const LEGACY_ADMIN_TOKEN_KEY = "workvale_admin_token";
+
+/**
+ * Identifies this app to the API. Sessions live in httpOnly cookies scoped to
+ * this app, and the API only reads them when this header is present.
+ */
+export const CLIENT_APP = "admin";
+export const CLIENT_APP_HEADER = "X-WorkVale-App";
 
 export type LoginSuccess = {
-  accessToken: string;
+  mfaRequired: false;
   user?: {
     id: string;
     email: string;
@@ -41,32 +49,99 @@ type ApiErrorBody = {
   message?: string | string[];
 };
 
-export function getAdminToken() {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(ADMIN_TOKEN_KEY);
-}
-
 export function clearAdminSession() {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+  window.localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
+}
+
+function withAppHeaders(init: RequestInit = {}): RequestInit {
+  const headers = new Headers(init.headers);
+  headers.set(CLIENT_APP_HEADER, CLIENT_APP);
+  if (
+    !headers.has("Content-Type") &&
+    init.body &&
+    !(init.body instanceof FormData)
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+  return { ...init, headers, credentials: "include" };
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+/** Set when the API ended the session for inactivity. */
+let sessionEndedForIdle = false;
+
+/**
+ * Swaps the refresh cookie for a new access cookie. Concurrent callers share
+ * one request, because refresh tokens are single-use.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(
+      `${API_BASE}/auth/refresh`,
+      withAppHeaders({ method: "POST", body: "{}" }),
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          const data = (await response.json().catch(() => null)) as
+            | ApiErrorBody
+            | null;
+          sessionEndedForIdle = /inactivity/i.test(extractErrorMessage(data, ""));
+        }
+        return response.ok;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  clearAdminSession();
+  if (window.location.pathname !== "/login") {
+    const next = `${window.location.pathname}${window.location.search}`;
+    const reason = sessionEndedForIdle ? "&reason=idle" : "";
+    window.location.href = `/login?next=${encodeURIComponent(next)}${reason}`;
+  }
+}
+
+/**
+ * Authenticated fetch: sends the session cookie, and on 401 refreshes once and
+ * retries before sending the user to the login page.
+ */
+/** Tells the API the user is active, so the idle timeout does not end the session. */
+export async function pingActivity() {
+  try {
+    await sessionFetch("/auth/activity", { method: "POST", body: "{}" });
+  } catch {
+    // Best effort; the next real request also counts as activity.
+  }
+}
+
+async function sessionFetch(path: string, init: RequestInit = {}) {
+  const url = `${API_BASE}${path}`;
+  let response = await fetch(url, withAppHeaders(init));
+  if (response.status === 401 && (await refreshSession())) {
+    response = await fetch(url, withAppHeaders(init));
+  }
+  if (response.status === 401) {
+    redirectToLogin();
+  }
+  return response;
 }
 
 export async function logoutRequest() {
-  const token = getAdminToken();
-  if (token) {
-    try {
-      await fetch(`${API_BASE}/auth/logout`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-    } catch {
-      // Local sign-out still proceeds if the API is unreachable.
-    }
+  try {
+    await fetch(
+      `${API_BASE}/auth/logout`,
+      withAppHeaders({ method: "POST", body: "{}" }),
+    );
+  } catch {
+    // Local sign-out still proceeds if the API is unreachable.
   }
-
   clearAdminSession();
 }
 
@@ -85,24 +160,7 @@ async function apiFetch<T>(
   init: RequestInit = {},
   fallbackError = "Request failed.",
 ): Promise<T> {
-  const token = getAdminToken();
-  const headers = new Headers(init.headers);
-
-  if (
-    !headers.has("Content-Type") &&
-    init.body &&
-    !(init.body instanceof FormData)
-  ) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
+  const response = await sessionFetch(path, init);
 
   const data = (await response.json().catch(() => null)) as
     | T
@@ -110,10 +168,6 @@ async function apiFetch<T>(
     | null;
 
   if (!response.ok) {
-    if (response.status === 401 && typeof window !== "undefined") {
-      clearAdminSession();
-      window.location.href = "/login";
-    }
     throw new Error(extractErrorMessage(data as ApiErrorBody | null, fallbackError));
   }
 
@@ -124,11 +178,13 @@ export async function loginRequest(
   email: string,
   password: string,
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+  const response = await fetch(
+    `${API_BASE}/auth/login`,
+    withAppHeaders({
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  );
 
   const data = (await response.json().catch(() => null)) as
     | LoginResponse
@@ -145,6 +201,170 @@ export async function loginRequest(
   }
 
   return data as LoginResponse;
+}
+
+export async function verifyMfaRequest(
+  mfaToken: string,
+  code: string,
+): Promise<LoginSuccess> {
+  const response = await fetch(
+    `${API_BASE}/auth/mfa/verify`,
+    withAppHeaders({
+      method: "POST",
+      body: JSON.stringify({ mfaToken, code }),
+    }),
+  );
+  const data = (await response.json().catch(() => null)) as
+    | LoginSuccess
+    | ApiErrorBody
+    | null;
+  if (!response.ok) {
+    throw new Error(
+      extractErrorMessage(
+        data as ApiErrorBody | null,
+        "That code did not work. Try again.",
+      ),
+    );
+  }
+  return data as LoginSuccess;
+}
+
+export type AdminMe = {
+  id: string;
+  email: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  isPlatformUser?: boolean;
+  roles: string[];
+  permissions: string[];
+  mfaEnabled?: boolean;
+  mfaRecoveryCodesRemaining?: number;
+  requiresMfaSetup?: boolean;
+  /** Sign out after this many idle seconds; null means no idle limit. */
+  sessionIdleTimeoutSeconds?: number | null;
+};
+
+export type MfaSetupResponse = {
+  secret: string;
+  otpauth: string;
+  qrCodeDataUrl: string;
+};
+
+export type AuthSession = {
+  id: string;
+  app: string;
+  ip: string | null;
+  location: string | null;
+  userAgent: string | null;
+  mfaVerified: boolean;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  current: boolean;
+};
+
+export type LoginHistoryEntry = {
+  id: string;
+  app: string;
+  ip: string | null;
+  location: string | null;
+  userAgent: string | null;
+  mfaVerified: boolean;
+  signedInAt: string;
+  lastUsedAt: string;
+  endedAt: string | null;
+  endedReason: string | null;
+  active: boolean;
+  current: boolean;
+};
+
+export function startMfaSetup(currentCode?: string) {
+  return apiFetch<MfaSetupResponse>(
+    "/auth/mfa/setup",
+    {
+      method: "POST",
+      body: JSON.stringify(currentCode ? { currentCode } : {}),
+    },
+    "Unable to start two-step verification setup.",
+  );
+}
+
+export function enableMfa(code: string) {
+  return apiFetch<{ mfaEnabled: true; recoveryCodes: string[] }>(
+    "/auth/mfa/enable",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "That code did not work. Try again.",
+  );
+}
+
+export function disableMfa(code: string) {
+  return apiFetch<{ mfaEnabled: false }>(
+    "/auth/mfa/disable",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "Unable to turn off two-step verification.",
+  );
+}
+
+export function regenerateRecoveryCodes(code: string) {
+  return apiFetch<{ recoveryCodes: string[] }>(
+    "/auth/mfa/recovery-codes",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "Unable to create new recovery codes.",
+  );
+}
+
+export function listAuthSessions() {
+  return apiFetch<{ items: AuthSession[] }>(
+    "/auth/sessions",
+    { method: "GET" },
+    "Unable to load your sessions.",
+  );
+}
+
+export function revokeAuthSession(id: string) {
+  return apiFetch<{ revoked: true; current: boolean }>(
+    `/auth/sessions/${id}`,
+    { method: "DELETE" },
+    "Unable to sign out that session.",
+  );
+}
+
+export function revokeOtherAuthSessions() {
+  return apiFetch<{ revoked: number }>(
+    "/auth/sessions/revoke-others",
+    { method: "POST" },
+    "Unable to sign out other sessions.",
+  );
+}
+
+export function getLoginHistory() {
+  return apiFetch<{ items: LoginHistoryEntry[] }>(
+    "/auth/login-history",
+    { method: "GET" },
+    "Unable to load login history.",
+  );
+}
+
+/** Current signed-in user, or null when there is no valid session. */
+export async function fetchAdminMe(): Promise<AdminMe | null> {
+  let response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
+  if (response.status === 401 && (await refreshSession())) {
+    response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
+  }
+  if (!response.ok) return null;
+  return (await response.json().catch(() => null)) as AdminMe | null;
+}
+
+export async function updateAdminMe(payload: {
+  firstName: string;
+  lastName: string;
+  phone?: string | null;
+  jobTitle?: string | null;
+}): Promise<AdminMe> {
+  return apiFetch<AdminMe>("/auth/me", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function listBusinessCategories(params?: {
@@ -365,12 +585,7 @@ export type ApiOrganisationVerificationStatus =
   | "rejected"
   | "additional_info_required";
 
-export type ApiOrganisationSubscriptionPlan =
-  | "free-trial"
-  | "starter"
-  | "growth"
-  | "professional"
-  | "enterprise";
+export type ApiOrganisationSubscriptionPlan = string;
 
 export type ApiOrganisationSubscriptionStatus =
   | "active"
@@ -511,6 +726,13 @@ export type CreateOrganisationResponse = {
   } | null;
 };
 
+export type ApiPaginationMeta = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
 export async function listOrganisations(params?: {
   status?: ApiOrganisationStatus;
   verificationStatus?: ApiOrganisationVerificationStatus;
@@ -526,6 +748,29 @@ export async function listOrganisations(params?: {
 
   return apiFetch<ApiOrganisation[]>(
     `/organisations${suffix}`,
+    { method: "GET" },
+    "Unable to load companies.",
+  );
+}
+
+export async function listOrganisationsPage(params: {
+  status?: ApiOrganisationStatus;
+  verificationStatus?: ApiOrganisationVerificationStatus;
+  search?: string;
+  page: number;
+  limit: number;
+}) {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.verificationStatus) {
+    query.set("verificationStatus", params.verificationStatus);
+  }
+  if (params.search?.trim()) query.set("search", params.search.trim());
+  query.set("page", String(params.page));
+  query.set("limit", String(params.limit));
+
+  return apiFetch<{ items: ApiOrganisation[]; meta: ApiPaginationMeta }>(
+    `/organisations?${query.toString()}`,
     { method: "GET" },
     "Unable to load companies.",
   );
@@ -854,15 +1099,19 @@ export async function listPlatformInvoices(params?: {
   plan?: string;
   organisationId?: string;
   search?: string;
+  page?: number;
+  limit?: number;
 }) {
   const query = new URLSearchParams();
   if (params?.status) query.set("status", params.status);
   if (params?.plan) query.set("plan", params.plan);
   if (params?.organisationId) query.set("organisationId", params.organisationId);
   if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.page) query.set("page", String(params.page));
+  if (params?.limit) query.set("limit", String(params.limit));
   const suffix = query.toString() ? `?${query.toString()}` : "";
 
-  return apiFetch<ListPlatformInvoicesResponse>(
+  return apiFetch<ListPlatformInvoicesResponse & { meta?: ApiPaginationMeta }>(
     `/platform/invoices${suffix}`,
     { method: "GET" },
     "Unable to load platform invoices.",
@@ -914,6 +1163,29 @@ export async function remindPlatformInvoice(id: string) {
     { method: "POST" },
     "Unable to send invoice reminder.",
   );
+}
+
+export async function downloadPlatformInvoicePdf(id: string, fileName?: string) {
+  const response = await sessionFetch(`/platform/invoices/${id}/pdf`, {
+    method: "GET",
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(
+      extractErrorMessage(data, "Unable to download invoice PDF."),
+    );
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName || `Invoice-${id}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function deletePlatformInvoice(id: string) {
@@ -1308,6 +1580,49 @@ export async function deleteOrganisation(id: string) {
     `/organisations/${id}`,
     { method: "DELETE" },
     "Unable to delete company.",
+  );
+}
+
+export type ApiOrganisationActivityItem = {
+  id: string;
+  action: string;
+  actorName?: string | null;
+  actorEmail?: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
+  createdAt: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+export async function listOrganisationActivity(
+  id: string,
+  limit = 25,
+): Promise<{ items: ApiOrganisationActivityItem[] }> {
+  return apiFetch<{ items: ApiOrganisationActivityItem[] }>(
+    `/organisations/${id}/activity?limit=${limit}`,
+    { method: "GET" },
+    "Unable to load company activity.",
+  );
+}
+
+export type ApiOrganisationBillingHistoryItem = {
+  id: string;
+  invoiceNumber?: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  issuedAt?: string | null;
+  dueDate?: string | null;
+  paidAt?: string | null;
+};
+
+export async function listOrganisationBillingHistory(
+  id: string,
+): Promise<{ items: ApiOrganisationBillingHistoryItem[] }> {
+  return apiFetch<{ items: ApiOrganisationBillingHistoryItem[] }>(
+    `/organisations/${id}/billing-history`,
+    { method: "GET" },
+    "Unable to load billing history.",
   );
 }
 
@@ -1933,18 +2248,10 @@ export async function downloadSupportAttachment(
   downloadPath: string,
   fileName: string,
 ) {
-  const token = getAdminToken();
-  const response = await fetch(`${API_BASE}${downloadPath}`, {
-    method: "GET",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const response = await sessionFetch(downloadPath, { method: "GET" });
 
   if (!response.ok) {
     const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
-    if (response.status === 401 && typeof window !== "undefined") {
-      clearAdminSession();
-      window.location.href = "/login";
-    }
     throw new Error(
       extractErrorMessage(data, "Unable to download attachment."),
     );

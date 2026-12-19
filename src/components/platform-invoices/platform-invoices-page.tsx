@@ -16,6 +16,7 @@ import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createPlatformInvoice,
+  downloadPlatformInvoicePdf,
   issuePlatformInvoice,
   listOrganisations,
   listPlatformInvoices,
@@ -43,6 +44,20 @@ import {
   type PlanAccent,
 } from "@/lib/demo-subscription-plans";
 import { toast } from "@/lib/toast";
+
+async function downloadInvoicePdfSafely(item: PlatformInvoiceRecord) {
+  try {
+    await downloadPlatformInvoicePdf(
+      item.id,
+      `Invoice-${item.invoiceNumber}.pdf`,
+    );
+  } catch (error) {
+    toast.error(
+      "Download failed",
+      error instanceof Error ? error.message : "Please try again.",
+    );
+  }
+}
 
 type ConfirmAction = "mark_paid" | "void" | "send_reminder" | "issue" | null;
 
@@ -636,6 +651,11 @@ export function PlatformInvoicesPage() {
                             {
                               label: "View Invoice",
                               onClick: () => setDetailTarget(item),
+                            },
+                            {
+                              label: "Download PDF",
+                              onClick: () =>
+                                void downloadInvoicePdfSafely(item),
                             },
                             {
                               label: "View Company",

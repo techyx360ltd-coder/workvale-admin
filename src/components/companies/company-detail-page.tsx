@@ -7,10 +7,14 @@ import {
   getOrganisation,
   getOrganisationEntitlements,
   listInvites,
+  listOrganisationActivity,
+  listOrganisationBillingHistory,
   resendInvite,
   updateOrganisation,
   type ApiInvite,
   type ApiOrganisation,
+  type ApiOrganisationActivityItem,
+  type ApiOrganisationBillingHistoryItem,
   type ApiOrganisationEntitlement,
   type ApiOrganisationVerificationStatus,
 } from "@/lib/api";
@@ -112,6 +116,27 @@ export function CompanyDetailPage({
   const [activeTab, setActiveTab] = useState<ProfileTab>(
     isProfileTab(initialTab) ? initialTab : "overview",
   );
+  const [activityItems, setActivityItems] = useState<
+    ApiOrganisationActivityItem[]
+  >([]);
+  const [billingItems, setBillingItems] = useState<
+    ApiOrganisationBillingHistoryItem[]
+  >([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      listOrganisationActivity(companyId).catch(() => ({ items: [] })),
+      listOrganisationBillingHistory(companyId).catch(() => ({ items: [] })),
+    ]).then(([actRes, billRes]) => {
+      if (cancelled) return;
+      setActivityItems(actRes.items ?? []);
+      setBillingItems(billRes.items ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId]);
 
   const applyOrganisation = useCallback((data: ApiOrganisation) => {
     setOrganisation(data);
@@ -443,9 +468,7 @@ export function CompanyDetailPage({
               </p>
               <button
                 type="button"
-                onClick={() =>
-                  toast.info("View Employees", "Employee directory will open next.")
-                }
+                onClick={() => router.push("/employees")}
                 className="mt-5 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
               >
                 View employees
@@ -542,6 +565,53 @@ export function CompanyDetailPage({
                     })}
                 </ul>
               </article>
+
+              <article className="rounded-2xl border border-border p-5">
+                <h3 className="text-base font-semibold text-navy">
+                  Billing history
+                </h3>
+                {billingItems.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted">
+                    No platform invoices recorded for this company yet.
+                  </p>
+                ) : (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-xs text-muted uppercase">
+                        <tr className="border-b border-border">
+                          <th className="py-2 pr-4 font-medium">Invoice</th>
+                          <th className="py-2 pr-4 font-medium">Status</th>
+                          <th className="py-2 pr-4 font-medium">Issued</th>
+                          <th className="py-2 text-right font-medium">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {billingItems.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="py-2.5 pr-4 font-medium text-navy">
+                              {inv.invoiceNumber ?? inv.id.slice(0, 8)}
+                            </td>
+                            <td className="py-2.5 pr-4 capitalize text-muted">
+                              {inv.status.replaceAll("_", " ")}
+                            </td>
+                            <td className="py-2.5 pr-4 text-muted">
+                              {inv.issuedAt
+                                ? new Date(inv.issuedAt).toLocaleDateString(
+                                    "en-GB",
+                                  )
+                                : "—"}
+                            </td>
+                            <td className="py-2.5 text-right font-semibold text-navy">
+                              {inv.currency}{" "}
+                              {Number(inv.amount ?? 0).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </article>
             </div>
           ) : null}
 
@@ -560,30 +630,33 @@ export function CompanyDetailPage({
           ) : null}
 
           {activeTab === "activity" ? (
-            <ul className="space-y-3">
-              {[
-                {
-                  title: "Company registered",
-                  detail: `Joined Workvale on ${company.dateJoined}`,
-                },
-                {
-                  title: "Subscription assigned",
-                  detail: `${company.subscriptionPlan} plan marked ${company.subscriptionStatus.toLowerCase()}`,
-                },
-                {
-                  title: "Verification update",
-                  detail: `Status set to ${company.verification}`,
-                },
-              ].map((item) => (
-                <li
-                  key={item.title}
-                  className="rounded-xl border border-border px-5 py-4"
-                >
-                  <p className="text-sm font-semibold text-navy">{item.title}</p>
-                  <p className="mt-1 text-sm text-muted">{item.detail}</p>
-                </li>
-              ))}
-            </ul>
+            activityItems.length === 0 ? (
+              <p className="rounded-xl border border-border px-5 py-8 text-center text-sm text-muted">
+                No activity recorded for this company yet.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {activityItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-xl border border-border px-5 py-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-navy">
+                        {item.action}
+                      </p>
+                      <span className="text-xs text-muted">
+                        {new Date(item.createdAt).toLocaleString("en-GB")}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-muted">
+                      {item.actorName || item.actorEmail || "System"}
+                      {item.entityType ? ` · ${item.entityType}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : null}
 
           {activeTab === "settings" ? (
