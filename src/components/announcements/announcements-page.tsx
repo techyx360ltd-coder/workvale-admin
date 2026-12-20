@@ -14,6 +14,7 @@ import {
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -521,113 +522,124 @@ export function AnnouncementsPage() {
             No announcements match these filters.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Announcement</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Priority</th>
-                  <th className="px-5 py-3 font-semibold">Audience</th>
-                  <th className="px-5 py-3 font-semibold">Channel</th>
-                  <th className="px-5 py-3 font-semibold">Publish</th>
-                  <th className="px-5 py-3 font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paged.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="border-b border-border last:border-b-0"
+          <DataTable
+            caption="Platform announcements"
+            rows={paged}
+            rowKey={(item) => item.id}
+            rowClassName="align-top"
+            columns={[
+              {
+                id: "announcement",
+                header: "Announcement",
+                cell: (item) => (
+                  <button
+                    type="button"
+                    onClick={() => setDetailTarget(item)}
+                    className="text-left"
                   >
-                    <td className="px-5 py-4 align-top">
-                      <button
-                        type="button"
-                        onClick={() => setDetailTarget(item)}
-                        className="text-left"
-                      >
-                        <p className="font-semibold text-navy hover:text-primary">
-                          {item.title}
-                        </p>
-                        <p className="mt-1 max-w-md text-xs text-muted line-clamp-2">
-                          {item.summary}
-                        </p>
-                      </button>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <Pill tone={announcementStatusTone[item.status]}>
-                        {item.status}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <Pill tone={announcementPriorityTone[item.priority]}>
-                        {item.priority}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
-                      {item.audience === "Custom" ? (
-                        <span className="inline-flex flex-col">
-                          <span className="font-medium text-navy">Custom</span>
-                          <span className="text-xs">
-                            {item.targetCompanyName ?? "Specific company"}
-                          </span>
-                        </span>
-                      ) : (
-                        formatAnnouncementAudience(item)
-                      )}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
-                      {item.channel}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
-                      {item.publishAt ?? "—"}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${item.title}`}
-                        items={[
-                          {
-                            label: "View details",
-                            onClick: () => setDetailTarget(item),
-                          },
-                          {
-                            label: "Edit",
-                            onClick: () => openEdit(item),
-                          },
-                          ...(item.status !== "Published"
-                            ? [
-                                {
-                                  label: "Publish now",
-                                  onClick: () =>
-                                    requestConfirm(item, "publish"),
-                                },
-                              ]
-                            : []),
-                          ...(item.status !== "Archived"
-                            ? [
-                                {
-                                  label: "Archive",
-                                  onClick: () =>
-                                    requestConfirm(item, "archive"),
-                                  tone: "warning" as const,
-                                  separatorBefore: true,
-                                },
-                              ]
-                            : []),
-                          {
-                            label: "Delete",
-                            onClick: () => requestConfirm(item, "delete"),
-                            tone: "danger" as const,
-                            separatorBefore: item.status === "Archived",
-                          },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    <p className="font-semibold text-navy hover:text-primary">
+                      {item.title}
+                    </p>
+                    <p className="mt-1 max-w-md text-xs text-muted line-clamp-2">
+                      {item.summary}
+                    </p>
+                  </button>
+                ),
+              },
+              {
+                id: "status",
+                header: "Status",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <Pill tone={announcementStatusTone[item.status]}>
+                    {item.status}
+                  </Pill>
+                ),
+              },
+              {
+                id: "priority",
+                header: "Priority",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <Pill tone={announcementPriorityTone[item.priority]}>
+                    {item.priority}
+                  </Pill>
+                ),
+              },
+              {
+                id: "audience",
+                header: "Audience",
+                className: "whitespace-nowrap text-muted",
+                cell: (item) =>
+                  item.audience === "Custom" ? (
+                    <span className="inline-flex flex-col">
+                      <span className="font-medium text-navy">Custom</span>
+                      <span className="text-xs">
+                        {item.targetCompanyName ?? "Specific company"}
+                      </span>
+                    </span>
+                  ) : (
+                    formatAnnouncementAudience(item)
+                  ),
+              },
+              {
+                id: "channel",
+                header: "Channel",
+                className: "whitespace-nowrap text-muted",
+                cell: (item) => item.channel,
+              },
+              {
+                id: "publish",
+                header: "Publish",
+                className: "whitespace-nowrap text-muted",
+                cell: (item) => item.publishAt ?? "—",
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${item.title}`}
+                    items={[
+                      {
+                        label: "View details",
+                        onClick: () => setDetailTarget(item),
+                      },
+                      {
+                        label: "Edit",
+                        onClick: () => openEdit(item),
+                      },
+                      ...(item.status !== "Published"
+                        ? [
+                            {
+                              label: "Publish now",
+                              onClick: () => requestConfirm(item, "publish"),
+                            },
+                          ]
+                        : []),
+                      ...(item.status !== "Archived"
+                        ? [
+                            {
+                              label: "Archive",
+                              onClick: () => requestConfirm(item, "archive"),
+                              tone: "warning" as const,
+                              separatorBefore: true,
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Delete",
+                        onClick: () => requestConfirm(item, "delete"),
+                        tone: "danger" as const,
+                        separatorBefore: item.status === "Archived",
+                      },
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
 
         <TablePagination

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -18,12 +19,13 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { getPlatformHealth, getPlatformReport } from "@/lib/api";
 import {
-  formatReportTimestamp,
-  getPlatformReportDemo,
+  cannedPlatformReports,
   platformReportPeriodOptions,
   platformReportQuickTabs,
   type CannedPlatformReport,
@@ -34,14 +36,24 @@ import {
   type ServiceHealthRow,
   type SupportSnapshotRow,
   type UsageByPlanRow,
-} from "@/lib/demo-platform-reports";
-import { downloadPlatformReport } from "@/lib/api";
+} from "@/lib/platform-reports";
+import { queryKeys } from "@/lib/query-keys";
+import { canExportCanned, runCannedExport } from "@/lib/report-exports";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+const EMPTY_TICKETS: SupportSnapshotRow[] = [];
 
 const healthTone: Record<PlatformHealth, PillTone> = {
   Healthy: "success",
   Degraded: "warning",
-  Incident: "danger",
+  Down: "danger",
+};
+
+const healthLabel: Record<"up" | "degraded" | "down", PlatformHealth> = {
+  up: "Healthy",
+  degraded: "Degraded",
+  down: "Down",
 };
 
 const priorityTone: Record<SupportSnapshotRow["priority"], PillTone> = {
@@ -62,8 +74,7 @@ function ActivityTooltip({
 }) {
   if (!active || !payload?.length) return null;
   const names: Record<string, string> = {
-    apiCalls: "API calls",
-    activity: "Admin events",
+    activity: "Audit events",
     tickets: "Tickets opened",
     storageGb: "Storage (GB)",
   };
@@ -86,13 +97,13 @@ function ActivityChart({ data }: { data: PlatformTrendPoint[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
           <defs>
-            <linearGradient id="apiFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#08BB1E" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="#08BB1E" stopOpacity={0.02} />
-            </linearGradient>
             <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#1769ad" stopOpacity={0.28} />
               <stop offset="100%" stopColor="#1769ad" stopOpacity={0.02} />
+            </linearGradient>
+            <linearGradient id="ticketsFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#08BB1E" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="#08BB1E" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6E7EE" />
@@ -103,6 +114,7 @@ function ActivityChart({ data }: { data: PlatformTrendPoint[] }) {
             tick={{ fill: "#59697F", fontSize: 12 }}
           />
           <YAxis
+            allowDecimals={false}
             tickLine={false}
             axisLine={false}
             tick={{ fill: "#59697F", fontSize: 12 }}
@@ -110,16 +122,16 @@ function ActivityChart({ data }: { data: PlatformTrendPoint[] }) {
           <Tooltip content={<ActivityTooltip />} />
           <Area
             type="monotone"
-            dataKey="apiCalls"
-            stroke="#08BB1E"
-            fill="url(#apiFill)"
+            dataKey="activity"
+            stroke="#1769ad"
+            fill="url(#activityFill)"
             strokeWidth={2}
           />
           <Area
             type="monotone"
-            dataKey="activity"
-            stroke="#1769ad"
-            fill="url(#activityFill)"
+            dataKey="tickets"
+            stroke="#08BB1E"
+            fill="url(#ticketsFill)"
             strokeWidth={2}
           />
         </AreaChart>
@@ -146,13 +158,21 @@ function UsageChart({ data }: { data: UsageByPlanRow[] }) {
             tick={{ fill: "#59697F", fontSize: 12 }}
           />
           <Tooltip content={<ActivityTooltip />} />
-          <Bar dataKey="apiCalls" radius={[6, 6, 0, 0]}>
+          <Bar dataKey="storageGb" radius={[6, 6, 0, 0]}>
             {data.map((slice) => (
               <Cell key={slice.plan} fill={slice.color} />
             ))}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  );
+}
+
+function ChartEmpty({ message }: { message: string }) {
+  return (
+    <div className="flex h-[240px] items-center justify-center rounded-xl bg-surface px-6 text-center text-sm text-muted">
+      {message}
     </div>
   );
 }
@@ -165,31 +185,56 @@ export function PlatformReportsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
 
-  const demo = useMemo(() => getPlatformReportDemo(period), [period]);
+  const reportQuery = useQuery({
+    queryKey: queryKeys.reports.platform(period),
+    queryFn: () => getPlatformReport(period),
+  });
+  const healthQuery = useQuery({
+    queryKey: queryKeys.health.platform(),
+    queryFn: () => getPlatformHealth(),
+  });
+  useQueryErrorToast(reportQuery.error, "Could not load the platform report");
+  useQueryErrorToast(healthQuery.error, "Could not load service health");
+
+  const report = reportQuery.data;
+  const tickets = report?.tickets ?? EMPTY_TICKETS;
+  const healthChecks = healthQuery.data?.checks;
+
+  const services = useMemo<ServiceHealthRow[]>(
+    () =>
+      (healthChecks ?? []).map((check) => ({
+        id: check.name,
+        name: check.name,
+        health: healthLabel[check.status],
+        latencyMs: check.latencyMs ?? null,
+        detail: check.detail,
+      })),
+    [healthChecks],
+  );
 
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return demo.services.filter((item) => {
+    return services.filter((item) => {
       if (health !== "all" && item.health !== health) return false;
       if (quickTab === "reliability" && item.health === "Healthy") return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
+        item.detail.toLowerCase().includes(q)
       );
     });
-  }, [demo.services, search, health, quickTab]);
+  }, [services, search, health, quickTab]);
 
   const tableTickets = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return demo.tickets.filter((item) => {
+    return tickets.filter((item) => {
       if (!q) return true;
       return (
         item.reference.toLowerCase().includes(q) ||
         item.companyName.toLowerCase().includes(q)
       );
     });
-  }, [demo.tickets, search]);
+  }, [tickets, search]);
 
   const showTickets = quickTab === "support";
   const showServices = !showTickets;
@@ -197,9 +242,7 @@ export function PlatformReportsPage() {
 
   const tableRows: Array<ServiceHealthRow | SupportSnapshotRow> = showServices
     ? filteredServices
-    : showTickets
-      ? tableTickets
-      : [];
+    : tableTickets;
 
   const hasActiveFilters =
     Boolean(search.trim()) || health !== "all" || quickTab !== "all";
@@ -212,7 +255,7 @@ export function PlatformReportsPage() {
   }, [tableRows, currentPage, pageSize]);
 
   const canned = useMemo(() => {
-    if (quickTab === "all") return demo.canned;
+    if (quickTab === "all") return cannedPlatformReports;
     const map: Record<
       Exclude<PlatformReportQuickTab, "all">,
       CannedPlatformReport["category"]
@@ -221,8 +264,14 @@ export function PlatformReportsPage() {
       usage: "Usage",
       support: "Support",
     };
-    return demo.canned.filter((item) => item.category === map[quickTab]);
-  }, [demo.canned, quickTab]);
+    return cannedPlatformReports.filter(
+      (item) => item.category === map[quickTab],
+    );
+  }, [quickTab]);
+
+  const servicesUp = healthQuery.data
+    ? `${healthQuery.data.servicesUp}/${healthQuery.data.servicesTotal} services up now`
+    : undefined;
 
   function clearFilters() {
     setSearch("");
@@ -233,7 +282,7 @@ export function PlatformReportsPage() {
 
   async function generateReport(report: CannedPlatformReport, format: "CSV" | "PDF") {
     try {
-      await downloadPlatformReport("companies", format.toLowerCase() as "csv" | "pdf");
+      await runCannedExport(report.id, format);
       toast.success(`${format} report downloaded`, report.name);
     } catch (error) {
       toast.error(
@@ -251,8 +300,9 @@ export function PlatformReportsPage() {
             Platform Reports
           </h1>
           <p className="mt-1.5 text-sm text-muted sm:text-base">
-            Reliability, API usage, and support volume across the WorkVale
-            platform. Tenant growth and billing sit in the other report pages.
+            Service health, platform activity, storage, and support volume
+            across WorkVale. Tenant growth and billing sit in the other report
+            pages.
           </p>
         </div>
         <div className="w-full sm:w-48">
@@ -271,47 +321,51 @@ export function PlatformReportsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Uptime"
-          value={`${demo.kpis.uptime.toFixed(2)}%`}
-          hint={`${demo.kpis.incidents} incident${demo.kpis.incidents === 1 ? "" : "s"} in period`}
-          tone={demo.kpis.incidents > 0 ? "warning" : "success"}
+          value="Not tracked yet"
+          hint={servicesUp ?? "No uptime or incident history is stored yet"}
         />
         <StatCard
           label="API calls"
-          value={demo.kpis.apiCalls.toLocaleString()}
-          hint="Authenticated platform requests"
+          value="Not tracked yet"
+          hint="Requests are not counted per company yet"
         />
         <StatCard
-          label="Admin activity"
-          value={demo.kpis.activityEvents.toLocaleString()}
-          hint="Audited actions"
+          label="Platform activity"
+          value={
+            reportQuery.isPending ? "—" : (report?.kpis.activityEvents ?? 0)
+          }
+          hint="Audited actions in period"
           tone="info"
         />
         <StatCard
           label="Open tickets"
-          value={demo.kpis.openTickets.toLocaleString()}
-          hint={`${demo.kpis.storageGb} GB storage used`}
+          value={reportQuery.isPending ? "—" : (report?.kpis.openTickets ?? 0)}
+          hint={
+            report ? `${report.kpis.storageGb} GB documents stored` : undefined
+          }
         />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-5">
         <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:col-span-3">
           <h2 className="text-base font-semibold text-navy">
-            API calls and admin activity
+            Platform activity and support tickets
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Request volume versus platform audit events for the selected period.
+            Audit events and new tickets for the selected period. API call
+            volume is not tracked yet.
           </p>
           <div className="mt-4">
-            <ActivityChart key={period} data={demo.trend} />
+            <ActivityChart key={period} data={report?.trend ?? []} />
           </div>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
             <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-              API calls
+              <span className="h-2.5 w-2.5 rounded-full bg-[#1769ad]" />
+              Audit events
             </span>
             <span className="inline-flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#1769ad]" />
-              Admin events
+              <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+              Tickets opened
             </span>
           </div>
         </article>
@@ -319,14 +373,25 @@ export function PlatformReportsPage() {
         {showUsage ? (
           <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:col-span-2">
             <h2 className="text-base font-semibold text-navy">
-              API calls by plan
+              Storage by plan
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Request volume grouped by company subscription plan.
+              Employee document storage grouped by subscription plan. API calls
+              by plan are not tracked yet.
             </p>
-            <UsageChart data={demo.usageByPlan} />
+            {report && report.usageByPlan.some((row) => row.storageGb > 0) ? (
+              <UsageChart data={report.usageByPlan} />
+            ) : (
+              <ChartEmpty
+                message={
+                  reportQuery.isPending
+                    ? "Loading…"
+                    : "No documents stored yet."
+                }
+              />
+            )}
             <ul className="mt-2 space-y-1.5 text-sm">
-              {demo.usageByPlan.map((slice) => (
+              {(report?.usageByPlan ?? []).map((slice) => (
                 <li
                   key={slice.plan}
                   className="flex items-center justify-between gap-2"
@@ -339,7 +404,9 @@ export function PlatformReportsPage() {
                     {slice.plan}
                   </span>
                   <span className="font-semibold text-navy">
-                    {slice.apiCalls.toLocaleString()}
+                    {slice.companies} compan
+                    {slice.companies === 1 ? "y" : "ies"} ·{" "}
+                    {slice.storageGb} GB
                   </span>
                 </li>
               ))}
@@ -352,7 +419,7 @@ export function PlatformReportsPage() {
               Active support and complaint volume.
             </p>
             <p className="mt-8 text-4xl font-bold tracking-tight text-navy">
-              {demo.kpis.openTickets}
+              {reportQuery.isPending ? "—" : (report?.kpis.openTickets ?? 0)}
             </p>
             <p className="mt-2 text-sm text-muted">
               See Support & Complaints for the full queue.
@@ -370,14 +437,12 @@ export function PlatformReportsPage() {
       <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-navy">
-            {showTickets && !showServices
-              ? "Support snapshot"
-              : "Service health"}
+            {showTickets ? "Support snapshot" : "Service health"}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            {showTickets && !showServices
-              ? "Open platform tickets in the selected period."
-              : "Core services, billing rails, mail, and storage."}
+            {showTickets
+              ? "Tickets that are open, in progress, or waiting on the company."
+              : "Live checks run when this page loads. Uptime and incident history are not tracked yet."}
           </p>
         </div>
 
@@ -415,7 +480,7 @@ export function PlatformReportsPage() {
                   setPage(1);
                 }}
                 placeholder={
-                  showTickets && !showServices
+                  showTickets
                     ? "Search tickets or companies…"
                     : "Search services…"
                 }
@@ -434,7 +499,7 @@ export function PlatformReportsPage() {
                     { value: "all", label: "All health" },
                     { value: "Healthy", label: "Healthy" },
                     { value: "Degraded", label: "Degraded" },
-                    { value: "Incident", label: "Incident" },
+                    { value: "Down", label: "Down" },
                   ]}
                 />
               </div>
@@ -453,53 +518,46 @@ export function PlatformReportsPage() {
 
         {showServices ? (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface text-xs font-semibold tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3">Service</th>
-                    <th className="px-5 py-3">Category</th>
-                    <th className="px-5 py-3">Health</th>
-                    <th className="px-5 py-3">Uptime</th>
-                    <th className="px-5 py-3">Latency</th>
-                    <th className="px-5 py-3">Incidents</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-5 py-16 text-center text-sm text-muted"
-                      >
-                        No services match these filters.
-                      </td>
-                    </tr>
-                  ) : (
-                    (paged as ServiceHealthRow[]).map((item) => (
-                      <tr key={item.id} className="border-t border-border">
-                        <td className="px-5 py-4 font-semibold text-navy">
-                          {item.name}
-                        </td>
-                        <td className="px-5 py-4 text-navy">{item.category}</td>
-                        <td className="px-5 py-4">
-                          <Pill tone={healthTone[item.health]}>
-                            {item.health}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 text-navy">
-                          {item.uptime.toFixed(2)}%
-                        </td>
-                        <td className="px-5 py-4 text-navy">{item.latencyMs} ms</td>
-                        <td className="px-5 py-4 font-semibold text-navy">
-                          {item.incidents}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Service health"
+              rows={paged as ServiceHealthRow[]}
+              rowKey={(item) => item.id}
+              emptyMessage={
+                healthQuery.isPending
+                  ? "Checking services…"
+                  : healthQuery.isError
+                    ? "Could not reach the health endpoint."
+                    : "No services match these filters."
+              }
+              columns={[
+                {
+                  id: "service",
+                  header: "Service",
+                  className: "font-semibold text-navy",
+                  cell: (item) => item.name,
+                },
+                {
+                  id: "health",
+                  header: "Health",
+                  cell: (item) => (
+                    <Pill tone={healthTone[item.health]}>{item.health}</Pill>
+                  ),
+                },
+                {
+                  id: "latency",
+                  header: "Latency",
+                  className: "text-navy",
+                  cell: (item) =>
+                    item.latencyMs != null ? `${item.latencyMs} ms` : "—",
+                },
+                {
+                  id: "detail",
+                  header: "Detail",
+                  className: "text-muted",
+                  cell: (item) => item.detail,
+                },
+              ]}
+            />
             {paged.length > 0 ? (
               <TablePagination
                 page={currentPage}
@@ -516,74 +574,81 @@ export function PlatformReportsPage() {
           </>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface text-xs font-semibold tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3">Ticket</th>
-                    <th className="px-5 py-3">Company</th>
-                    <th className="px-5 py-3">Type</th>
-                    <th className="px-5 py-3">Priority</th>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3">Opened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-5 py-16 text-center text-sm text-muted"
+            <DataTable
+              caption="Support tickets"
+              rows={paged as SupportSnapshotRow[]}
+              rowKey={(item) => item.id}
+              emptyMessage={
+                reportQuery.isPending
+                  ? "Loading tickets…"
+                  : tickets.length === 0
+                    ? "No open tickets."
+                    : "No tickets match these filters."
+              }
+              columns={[
+                {
+                  id: "ticket",
+                  header: "Ticket",
+                  cell: (item) => (
+                    <Link
+                      href="/support-complaints"
+                      className="font-semibold whitespace-nowrap text-navy hover:text-primary"
+                    >
+                      {item.reference}
+                    </Link>
+                  ),
+                },
+                {
+                  id: "company",
+                  header: "Company",
+                  cell: (item) => (
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: item.accent }}
                       >
-                        No tickets match these filters.
-                      </td>
-                    </tr>
-                  ) : (
-                    (paged as SupportSnapshotRow[]).map((item) => (
-                      <tr key={item.id} className="border-t border-border">
-                        <td className="px-5 py-4">
-                          <Link
-                            href="/support-complaints"
-                            className="font-semibold whitespace-nowrap text-navy hover:text-primary"
-                          >
-                            {item.reference}
-                          </Link>
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
-                              style={{ backgroundColor: item.accent }}
-                            >
-                              {item.initials}
-                            </span>
-                            <span className="font-semibold text-navy">
-                              {item.companyName}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill
-                            tone={item.type === "Complaint" ? "danger" : "success"}
-                          >
-                            {item.type}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={priorityTone[item.priority]}>
-                            {item.priority}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 text-navy">{item.status}</td>
-                        <td className="px-5 py-4 whitespace-nowrap text-navy">
-                          {item.openedAt}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                        {item.initials}
+                      </span>
+                      <span className="font-semibold text-navy">
+                        {item.companyName}
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  id: "type",
+                  header: "Type",
+                  cell: (item) => (
+                    <Pill
+                      tone={item.type === "Complaint" ? "danger" : "success"}
+                    >
+                      {item.type}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "priority",
+                  header: "Priority",
+                  cell: (item) => (
+                    <Pill tone={priorityTone[item.priority]}>
+                      {item.priority}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  className: "text-navy",
+                  cell: (item) => item.status,
+                },
+                {
+                  id: "opened",
+                  header: "Opened",
+                  className: "whitespace-nowrap text-navy",
+                  cell: (item) => item.openedAt.slice(0, 10),
+                },
+              ]}
+            />
             {paged.length > 0 ? (
               <TablePagination
                 page={currentPage}
@@ -605,8 +670,8 @@ export function PlatformReportsPage() {
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-navy">Canned reports</h2>
           <p className="mt-1 text-sm text-muted">
-            Generate CSV or PDF extracts. Demo only until the reports API is
-            wired.
+            Generate CSV or PDF extracts. Reports without a live export are
+            disabled until they are built.
           </p>
         </div>
         <ul className="divide-y divide-border">
@@ -618,16 +683,14 @@ export function PlatformReportsPage() {
               <div className="min-w-0">
                 <p className="font-semibold text-navy">{report.name}</p>
                 <p className="mt-0.5 text-sm text-muted">{report.description}</p>
-                <p className="mt-1 text-xs text-muted">
-                  Last generated {formatReportTimestamp(report.lastGeneratedAt)}
-                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {report.formats.includes("CSV") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "CSV")}
                     onClick={() => generateReport(report, "CSV")}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileSpreadsheet
                       className="h-4 w-4"
@@ -639,8 +702,9 @@ export function PlatformReportsPage() {
                 {report.formats.includes("PDF") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "PDF")}
                     onClick={() => generateReport(report, "PDF")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileText
                       className="h-4 w-4"

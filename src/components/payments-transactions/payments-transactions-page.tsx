@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -552,155 +553,181 @@ export function PaymentsTransactionsPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Reference</th>
-                    <th className="px-5 py-3 font-semibold">Company</th>
-                    <th className="px-5 py-3 font-semibold">Amount</th>
-                    <th className="px-5 py-3 font-semibold">Method</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                    <th className="px-5 py-3 font-semibold">Processed</th>
-                    <th className="px-5 py-3 font-semibold">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-b border-border last:border-b-0"
-                    >
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {item.reference}
+            <DataTable
+              caption="Payment transactions"
+              rows={paged}
+              rowKey={(item) => item.id}
+              columns={[
+                {
+                  id: "reference",
+                  header: "Reference",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {item.reference}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {item.invoiceNumber ?? "No linked invoice"}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "company",
+                  header: "Company",
+                  cell: (item) => (
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: item.companyAccent }}
+                      >
+                        {item.companyInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-navy">
+                          {item.companyName}
                         </p>
+                        <p className="truncate text-xs text-muted">
+                          {item.companyEmail}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  id: "amount",
+                  header: "Amount",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {formatPaymentAmount(item.amount)}
+                      </p>
+                      <p className="text-xs text-muted">{item.currency}</p>
+                    </>
+                  ),
+                },
+                {
+                  id: "method",
+                  header: "Method",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <Pill tone="info">{item.method}</Pill>
+                      <p className="mt-1 text-xs text-muted capitalize">
+                        {item.channel.replaceAll("_", " ")}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <Pill tone={paymentStatusTone[item.status]}>
+                        {item.status}
+                      </Pill>
+                      {item.failureReason ? (
+                        <p className="mt-1 max-w-[12rem] truncate text-xs text-danger">
+                          {item.failureReason}
+                        </p>
+                      ) : null}
+                    </>
+                  ),
+                },
+                {
+                  id: "processed",
+                  header: "Processed",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {item.processedAt}
+                      </p>
+                      {item.refundedAt ? (
                         <p className="text-xs text-muted">
-                          {item.invoiceNumber ?? "No linked invoice"}
+                          Refunded {item.refundedAt}
                         </p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: item.companyAccent }}
-                          >
-                            {item.companyInitials}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-navy">
-                              {item.companyName}
-                            </p>
-                            <p className="truncate text-xs text-muted">
-                              {item.companyEmail}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {formatPaymentAmount(item.amount)}
-                        </p>
-                        <p className="text-xs text-muted">{item.currency}</p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone="info">{item.method}</Pill>
-                        <p className="mt-1 text-xs text-muted capitalize">
-                          {item.channel.replaceAll("_", " ")}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone={paymentStatusTone[item.status]}>
-                          {item.status}
-                        </Pill>
-                        {item.failureReason ? (
-                          <p className="mt-1 max-w-[12rem] truncate text-xs text-danger">
-                            {item.failureReason}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {item.processedAt}
-                        </p>
-                        {item.refundedAt ? (
-                          <p className="text-xs text-muted">
-                            Refunded {item.refundedAt}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <RowActionsMenu
-                          aria-label={`Actions for ${item.reference}`}
-                          items={[
-                            {
-                              label: "View Transaction",
-                              onClick: () => setDetailTarget(item),
-                            },
-                            {
-                              label: "View Company",
-                              onClick: () =>
-                                router.push(`/companies/${item.companyId}`),
-                            },
-                            ...(item.invoiceNumber
-                              ? [
-                                  {
-                                    label: "Open Invoices",
-                                    onClick: () =>
-                                      router.push("/platform-invoices"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Pending" ||
-                            item.status === "Failed"
-                              ? [
-                                  {
-                                    label: "Mark Successful",
-                                    onClick: () =>
-                                      requestConfirm(item, "mark_successful"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Pending"
-                              ? [
-                                  {
-                                    label: "Mark Failed",
-                                    tone: "warning" as const,
-                                    onClick: () =>
-                                      requestConfirm(item, "mark_failed"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Failed"
-                              ? [
-                                  {
-                                    label: "Retry Payment",
-                                    onClick: () =>
-                                      requestConfirm(item, "retry"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Successful"
-                              ? [
-                                  {
-                                    label: "Issue Refund",
-                                    tone: "danger" as const,
-                                    separatorBefore: true,
-                                    onClick: () =>
-                                      requestConfirm(item, "refund"),
-                                  },
-                                ]
-                              : []),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      ) : null}
+                    </>
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  srOnlyHeader: true,
+                  className: "text-right",
+                  cell: (item) => (
+                    <RowActionsMenu
+                      aria-label={`Actions for ${item.reference}`}
+                      items={[
+                        {
+                          label: "View Transaction",
+                          onClick: () => setDetailTarget(item),
+                        },
+                        {
+                          label: "View Company",
+                          onClick: () =>
+                            router.push(`/companies/${item.companyId}`),
+                        },
+                        ...(item.invoiceNumber
+                          ? [
+                              {
+                                label: "Open Invoices",
+                                onClick: () =>
+                                  router.push("/platform-invoices"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Pending" ||
+                        item.status === "Failed"
+                          ? [
+                              {
+                                label: "Mark Successful",
+                                onClick: () =>
+                                  requestConfirm(item, "mark_successful"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Pending"
+                          ? [
+                              {
+                                label: "Mark Failed",
+                                tone: "warning" as const,
+                                onClick: () =>
+                                  requestConfirm(item, "mark_failed"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Failed"
+                          ? [
+                              {
+                                label: "Retry Payment",
+                                onClick: () =>
+                                  requestConfirm(item, "retry"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Successful"
+                          ? [
+                              {
+                                label: "Issue Refund",
+                                tone: "danger" as const,
+                                separatorBefore: true,
+                                onClick: () =>
+                                  requestConfirm(item, "refund"),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
 
             <TablePagination
               page={currentPage}

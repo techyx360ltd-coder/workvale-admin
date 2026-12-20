@@ -9,8 +9,10 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useSearchParamState } from "@/lib/use-search-param-state";
 import { FieldSelect } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -205,7 +207,7 @@ export function PlatformInvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchParamState();
   const [quickTab, setQuickTab] = useState<InvoiceQuickTab>("all");
   const [status, setStatus] = useState<InvoiceStatus | "all">("all");
   const [plan, setPlan] = useState<string>("all");
@@ -586,136 +588,151 @@ export function PlatformInvoicesPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Invoice</th>
-                    <th className="px-5 py-3 font-semibold">Company</th>
-                    <th className="px-5 py-3 font-semibold">Plan</th>
-                    <th className="px-5 py-3 font-semibold">Amount</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                    <th className="px-5 py-3 font-semibold">Dates</th>
-                    <th className="px-5 py-3 font-semibold">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-b border-border last:border-b-0"
-                    >
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {item.invoiceNumber}
+            <DataTable
+              caption="Platform invoices"
+              rows={paged}
+              rowKey={(item) => item.id}
+              columns={[
+                {
+                  id: "invoice",
+                  header: "Invoice",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {item.invoiceNumber}
+                      </p>
+                      <p className="text-xs text-muted">{item.periodLabel}</p>
+                    </>
+                  ),
+                },
+                {
+                  id: "company",
+                  header: "Company",
+                  cell: (item) => (
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: item.companyAccent }}
+                      >
+                        {item.companyInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-navy">
+                          {item.companyName}
                         </p>
-                        <p className="text-xs text-muted">{item.periodLabel}</p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: item.companyAccent }}
-                          >
-                            {item.companyInitials}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-navy">
-                              {item.companyName}
-                            </p>
-                            <p className="truncate text-xs text-muted">
-                              {item.companyEmail}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <PlanPill plan={item.plan} accent={item.planAccent} />
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {formatInvoiceAmount(item.amount)}
+                        <p className="truncate text-xs text-muted">
+                          {item.companyEmail}
                         </p>
-                        <p className="text-xs text-muted">{item.billingCycle}</p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone={invoiceStatusTone[item.status]}>
-                          {item.status}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          Due {item.dueAt}
-                        </p>
-                        <p className="text-xs text-muted">
-                          Issued {item.issuedAt}
-                          {item.paidAt ? ` · Paid ${item.paidAt}` : ""}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <RowActionsMenu
-                          aria-label={`Actions for ${item.invoiceNumber}`}
-                          items={[
-                            {
-                              label: "View Invoice",
-                              onClick: () => setDetailTarget(item),
-                            },
-                            {
-                              label: "Download PDF",
-                              onClick: () =>
-                                void downloadInvoicePdfSafely(item),
-                            },
-                            {
-                              label: "View Company",
-                              onClick: () =>
-                                router.push(`/companies/${item.companyId}`),
-                            },
-                            ...(item.status === "Draft"
-                              ? [
-                                  {
-                                    label: "Issue Invoice",
-                                    onClick: () =>
-                                      requestConfirm(item, "issue"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Open" ||
-                            item.status === "Overdue"
-                              ? [
-                                  {
-                                    label: "Send Reminder",
-                                    onClick: () =>
-                                      requestConfirm(item, "send_reminder"),
-                                  },
-                                  {
-                                    label: "Mark as Paid",
-                                    onClick: () =>
-                                      requestConfirm(item, "mark_paid"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status !== "Paid" &&
-                            item.status !== "Void"
-                              ? [
-                                  {
-                                    label: "Void Invoice",
-                                    tone: "danger" as const,
-                                    separatorBefore: true,
-                                    onClick: () =>
-                                      requestConfirm(item, "void"),
-                                  },
-                                ]
-                              : []),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  id: "plan",
+                  header: "Plan",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <PlanPill plan={item.plan} accent={item.planAccent} />
+                  ),
+                },
+                {
+                  id: "amount",
+                  header: "Amount",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {formatInvoiceAmount(item.amount)}
+                      </p>
+                      <p className="text-xs text-muted">{item.billingCycle}</p>
+                    </>
+                  ),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <Pill tone={invoiceStatusTone[item.status]}>
+                      {item.status}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "dates",
+                  header: "Dates",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">Due {item.dueAt}</p>
+                      <p className="text-xs text-muted">
+                        Issued {item.issuedAt}
+                        {item.paidAt ? ` · Paid ${item.paidAt}` : ""}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  srOnlyHeader: true,
+                  className: "text-right",
+                  cell: (item) => (
+                    <RowActionsMenu
+                      aria-label={`Actions for ${item.invoiceNumber}`}
+                      items={[
+                        {
+                          label: "View Invoice",
+                          onClick: () => setDetailTarget(item),
+                        },
+                        {
+                          label: "Download PDF",
+                          onClick: () => void downloadInvoicePdfSafely(item),
+                        },
+                        {
+                          label: "View Company",
+                          onClick: () =>
+                            router.push(`/companies/${item.companyId}`),
+                        },
+                        ...(item.status === "Draft"
+                          ? [
+                              {
+                                label: "Issue Invoice",
+                                onClick: () => requestConfirm(item, "issue"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Open" || item.status === "Overdue"
+                          ? [
+                              {
+                                label: "Send Reminder",
+                                onClick: () =>
+                                  requestConfirm(item, "send_reminder"),
+                              },
+                              {
+                                label: "Mark as Paid",
+                                onClick: () =>
+                                  requestConfirm(item, "mark_paid"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status !== "Paid" && item.status !== "Void"
+                          ? [
+                              {
+                                label: "Void Invoice",
+                                tone: "danger" as const,
+                                separatorBefore: true,
+                                onClick: () => requestConfirm(item, "void"),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
 
             <TablePagination
               page={currentPage}

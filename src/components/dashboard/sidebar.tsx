@@ -45,7 +45,7 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { requestLogout } = useLogout();
   const { can } = useAdminSession();
@@ -65,7 +65,7 @@ export function Sidebar() {
   return (
     <aside className="flex h-full w-[260px] shrink-0 flex-col overflow-hidden border-r border-border bg-white">
       <div className="shrink-0 px-5 pt-6 pb-4">
-        <Link href="/dashboard" className="mb-5 block">
+        <Link href="/dashboard" onClick={onNavigate} className="mb-5 block">
           <Image
             src="/workvale-logo.png"
             alt="WorkVale"
@@ -98,6 +98,7 @@ export function Sidebar() {
               <Link
                 key={section.id}
                 href={section.href}
+                onClick={onNavigate}
                 className={rowClass}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -133,6 +134,7 @@ export function Sidebar() {
                       <li key={item.href}>
                         <Link
                           href={item.href}
+                          onClick={onNavigate}
                           className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${
                             active
                               ? "bg-[#e8f9ea] text-primary"
@@ -164,6 +166,7 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={onNavigate}
               className={`block rounded-xl px-3 py-2.5 text-[13px] font-medium transition ${
                 active
                   ? "bg-[#e8f9ea] text-primary"

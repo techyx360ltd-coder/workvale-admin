@@ -1,10 +1,16 @@
 "use client";
 
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ProfileTab } from "@/components/companies/company-detail-page";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -17,6 +23,7 @@ import {
   deleteOrganisation,
   listOrganisationsPage,
   suspendOrganisation,
+  type ApiOrganisation,
 } from "@/lib/api";
 import {
   companyQuickTabs,
@@ -28,7 +35,11 @@ import {
   type VerificationStatus,
 } from "@/lib/demo-companies";
 import { mapOrganisationToCompany } from "@/lib/map-organisation";
+import { queryKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+type OrganisationsPage = Awaited<ReturnType<typeof listOrganisationsPage>>;
 
 type ConfirmAction = "activate" | "suspend" | "deactivate" | "delete" | null;
 
@@ -52,8 +63,7 @@ const accountStatusTone: Record<AccountStatus, PillTone> = {
 
 export function CompaniesPage() {
   const router = useRouter();
-  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [search, setSearch] = useState("");
   const [quickTab, setQuickTab] = useState<CompanyQuickTab>("all");
@@ -68,51 +78,59 @@ export function CompaniesPage() {
   const [confirmTarget, setConfirmTarget] = useState<CompanyRecord | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [serverTotal, setServerTotal] = useState(0);
 
-  const loadCompanies = useCallback(async () => {
-    setLoading(true);
-    try {
-      const apiStatus =
-        accountStatus === "Active" || quickTab === "active"
-          ? "active"
-          : accountStatus === "Suspended" || quickTab === "suspended"
-            ? "suspended"
-            : accountStatus === "Inactive"
-              ? "inactive"
-              : accountStatus === "Draft"
-                ? "draft"
-                : undefined;
-      const apiVerification =
-        verification === "Verified"
-          ? "verified"
-          : verification === "Pending review" || quickTab === "pending"
-            ? "pending"
-            : verification === "Rejected"
-              ? "rejected"
-              : undefined;
-      const res = await listOrganisationsPage({
-        page,
-        limit: pageSize,
-        status: apiStatus,
-        verificationStatus: apiVerification,
-        search: search.trim() || undefined,
-      });
-      setCompanies(res.items.map(mapOrganisationToCompany));
-      setServerTotal(res.meta.total);
-    } catch (error) {
-      toast.error(
-        "Could not load companies",
-        error instanceof Error ? error.message : "Please try again.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, pageSize, search, accountStatus, verification, quickTab]);
+  const pageParams = {
+    page,
+    limit: pageSize,
+    status:
+      accountStatus === "Active" || quickTab === "active"
+        ? ("active" as const)
+        : accountStatus === "Suspended" || quickTab === "suspended"
+          ? ("suspended" as const)
+          : accountStatus === "Inactive"
+            ? ("inactive" as const)
+            : accountStatus === "Draft"
+              ? ("draft" as const)
+              : undefined,
+    verificationStatus:
+      verification === "Verified"
+        ? ("verified" as const)
+        : verification === "Pending review" || quickTab === "pending"
+          ? ("pending" as const)
+          : verification === "Rejected"
+            ? ("rejected" as const)
+            : undefined,
+    search: search.trim() || undefined,
+  };
+  const companiesQuery = useQuery({
+    queryKey: queryKeys.organisations.page(pageParams),
+    queryFn: () => listOrganisationsPage(pageParams),
+    placeholderData: keepPreviousData,
+  });
+  useQueryErrorToast(companiesQuery.error, "Could not load companies");
+  const loading = companiesQuery.isPending;
+  const serverTotal = companiesQuery.data?.meta.total ?? 0;
+  const companies = useMemo(
+    () => companiesQuery.data?.items.map(mapOrganisationToCompany) ?? [],
+    [companiesQuery.data],
+  );
 
-  useEffect(() => {
-    void loadCompanies();
-  }, [loadCompanies]);
+  /** Shows the change at once, then re-fetches so totals and other views catch up. */
+  function applyToCachedPage(
+    update: (items: ApiOrganisation[]) => ApiOrganisation[],
+  ) {
+    queryClient.setQueryData<OrganisationsPage>(
+      queryKeys.organisations.page(pageParams),
+      (previous) => (previous ? { ...previous, items: update(previous.items) } : previous),
+    );
+    void queryClient.invalidateQueries({ queryKey: queryKeys.organisations.all });
+  }
+
+  function replaceOrganisation(updated: ApiOrganisation) {
+    applyToCachedPage((items) =>
+      items.map((item) => (item.id === updated.id ? updated : item)),
+    );
+  }
 
   const stats = useMemo(() => {
     const active = companies.filter((c) => c.accountStatus === "Active").length;
@@ -227,36 +245,15 @@ export function CompaniesPage() {
     try {
       if (confirmAction === "delete") {
         await deleteOrganisation(confirmTarget.id);
-        setCompanies((prev) =>
-          prev.filter((company) => company.id !== confirmTarget.id),
+        applyToCachedPage((items) =>
+          items.filter((item) => item.id !== confirmTarget.id),
         );
       } else if (confirmAction === "activate") {
-        const updated = await activateOrganisation(confirmTarget.id);
-        setCompanies((prev) =>
-          prev.map((company) =>
-            company.id === confirmTarget.id
-              ? mapOrganisationToCompany(updated)
-              : company,
-          ),
-        );
+        replaceOrganisation(await activateOrganisation(confirmTarget.id));
       } else if (confirmAction === "suspend") {
-        const updated = await suspendOrganisation(confirmTarget.id);
-        setCompanies((prev) =>
-          prev.map((company) =>
-            company.id === confirmTarget.id
-              ? mapOrganisationToCompany(updated)
-              : company,
-          ),
-        );
+        replaceOrganisation(await suspendOrganisation(confirmTarget.id));
       } else {
-        const updated = await deactivateOrganisation(confirmTarget.id);
-        setCompanies((prev) =>
-          prev.map((company) =>
-            company.id === confirmTarget.id
-              ? mapOrganisationToCompany(updated)
-              : company,
-          ),
-        );
+        replaceOrganisation(await deactivateOrganisation(confirmTarget.id));
       }
 
       const labels = {
@@ -497,142 +494,164 @@ export function CompaniesPage() {
           />
         ) : (
           <>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Company</th>
-                  <th className="px-5 py-3 font-medium">Registration No.</th>
-                  <th className="px-5 py-3 font-medium">Employees</th>
-                  <th className="px-5 py-3 font-medium">Subscription</th>
-                  <th className="px-5 py-3 font-medium">Verification</th>
-                  <th className="px-5 py-3 font-medium">Account Status</th>
-                  <th className="px-5 py-3 font-medium">Date Joined</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagedCompanies.map((company) => (
-                  <tr key={company.id} className="border-t border-border align-top">
-                    <td className="px-5 py-4">
-                      <button
-                        type="button"
-                        onClick={() => openProfile(company)}
-                        className="flex items-start gap-3 text-left"
-                      >
-                        <span
-                          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                          style={{ backgroundColor: company.accent }}
-                        >
-                          {company.initials}
-                        </span>
-                        <span>
-                          <span className="block font-semibold text-navy">
-                            {company.name}
-                          </span>
-                          <span className="block text-xs text-muted">
-                            {company.email}
-                          </span>
-                          <span className="mt-1 block text-xs text-muted">
-                            {formatEmployees(company.employeesManaged)} employees
-                          </span>
-                        </span>
-                      </button>
-                    </td>
-                    <td className="px-5 py-4 text-navy">{company.registrationNo}</td>
-                    <td className="px-5 py-4 font-medium text-navy">
-                      {formatEmployees(company.employeesManaged)}
-                    </td>
-                    <td className="px-5 py-4">
-                      <p className="font-medium text-navy">
-                        {company.subscriptionPlan} Plan
-                      </p>
-                      <p className="text-xs text-muted">{company.subscriptionStatus}</p>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap">
-                      <Pill tone={verificationTone[company.verification]}>
-                        {company.verification}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap">
-                      <Pill tone={accountStatusTone[company.accountStatus]}>
-                        {company.accountStatus}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap text-muted">
-                      {company.dateJoined}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${company.name}`}
-                        widthClassName="w-52"
-                        items={[
-                          {
-                            label: "View Company",
-                            onClick: () => openProfile(company),
-                          },
-                          {
-                            label: "Edit Details",
-                            onClick: () =>
-                              router.push(
-                                company.accountStatus === "Draft"
-                                  ? `/companies/new?draftId=${company.id}`
-                                  : `/companies/${company.id}/edit`,
-                              ),
-                          },
-                          {
-                            label: "Verify Company",
-                            onClick: () =>
-                              router.push(
-                                `/company-verification/${company.id}`,
-                              ),
-                          },
-                          {
-                            label: "Manage Subscription",
-                            onClick: () =>
-                              openProfile(company, "subscription"),
-                          },
-                          {
-                            label: "View Employees",
-                            onClick: () => openProfile(company, "employees"),
-                          },
-                          ...(company.accountStatus !== "Active"
-                            ? [
-                                {
-                                  label: "Reactivate Company",
-                                  separatorBefore: true,
-                                  onClick: () =>
-                                    requestConfirm(company, "activate"),
-                                },
-                              ]
-                            : []),
-                          {
-                            label: "Suspend Company",
-                            tone: "warning",
-                            separatorBefore: true,
-                            onClick: () =>
-                              requestConfirm(company, "suspend"),
-                          },
-                          {
-                            label: "Deactivate Company",
-                            tone: "warning",
-                            onClick: () =>
-                              requestConfirm(company, "deactivate"),
-                          },
-                          {
-                            label: "Delete Company",
-                            tone: "danger",
-                            onClick: () =>
-                              requestConfirm(company, "delete"),
-                          },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Companies"
+            rows={pagedCompanies}
+            rowKey={(company) => company.id}
+            rowClassName="align-top"
+            columns={[
+              {
+                id: "company",
+                header: "Company",
+                cell: (company) => (
+                  <button
+                    type="button"
+                    onClick={() => openProfile(company)}
+                    className="flex items-start gap-3 text-left"
+                  >
+                    <span
+                      className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                      style={{ backgroundColor: company.accent }}
+                    >
+                      {company.initials}
+                    </span>
+                    <span>
+                      <span className="block font-semibold text-navy">
+                        {company.name}
+                      </span>
+                      <span className="block text-xs text-muted">
+                        {company.email}
+                      </span>
+                      <span className="mt-1 block text-xs text-muted">
+                        {formatEmployees(company.employeesManaged)} employees
+                      </span>
+                    </span>
+                  </button>
+                ),
+              },
+              {
+                id: "registration",
+                header: "Registration No.",
+                className: "text-navy",
+                cell: (company) => company.registrationNo,
+              },
+              {
+                id: "employees",
+                header: "Employees",
+                className: "font-medium text-navy",
+                cell: (company) => formatEmployees(company.employeesManaged),
+              },
+              {
+                id: "subscription",
+                header: "Subscription",
+                cell: (company) => (
+                  <>
+                    <p className="font-medium text-navy">
+                      {company.subscriptionPlan} Plan
+                    </p>
+                    <p className="text-xs text-muted">{company.subscriptionStatus}</p>
+                  </>
+                ),
+              },
+              {
+                id: "verification",
+                header: "Verification",
+                className: "whitespace-nowrap",
+                cell: (company) => (
+                  <Pill tone={verificationTone[company.verification]}>
+                    {company.verification}
+                  </Pill>
+                ),
+              },
+              {
+                id: "account-status",
+                header: "Account Status",
+                className: "whitespace-nowrap",
+                cell: (company) => (
+                  <Pill tone={accountStatusTone[company.accountStatus]}>
+                    {company.accountStatus}
+                  </Pill>
+                ),
+              },
+              {
+                id: "date-joined",
+                header: "Date Joined",
+                className: "whitespace-nowrap text-muted",
+                cell: (company) => company.dateJoined,
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                className: "whitespace-nowrap",
+                cell: (company) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${company.name}`}
+                    widthClassName="w-52"
+                    items={[
+                      {
+                        label: "View Company",
+                        onClick: () => openProfile(company),
+                      },
+                      {
+                        label: "Edit Details",
+                        onClick: () =>
+                          router.push(
+                            company.accountStatus === "Draft"
+                              ? `/companies/new?draftId=${company.id}`
+                              : `/companies/${company.id}/edit`,
+                          ),
+                      },
+                      {
+                        label: "Verify Company",
+                        onClick: () =>
+                          router.push(
+                            `/company-verification/${company.id}`,
+                          ),
+                      },
+                      {
+                        label: "Manage Subscription",
+                        onClick: () =>
+                          openProfile(company, "subscription"),
+                      },
+                      {
+                        label: "View Employees",
+                        onClick: () => openProfile(company, "employees"),
+                      },
+                      ...(company.accountStatus !== "Active"
+                        ? [
+                            {
+                              label: "Reactivate Company",
+                              separatorBefore: true,
+                              onClick: () =>
+                                requestConfirm(company, "activate"),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Suspend Company",
+                        tone: "warning",
+                        separatorBefore: true,
+                        onClick: () =>
+                          requestConfirm(company, "suspend"),
+                      },
+                      {
+                        label: "Deactivate Company",
+                        tone: "warning",
+                        onClick: () =>
+                          requestConfirm(company, "deactivate"),
+                      },
+                      {
+                        label: "Delete Company",
+                        tone: "danger",
+                        onClick: () =>
+                          requestConfirm(company, "delete"),
+                      },
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
             <TablePagination
               page={currentPage}
               pageSize={pageSize}

@@ -1,24 +1,43 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
-import { clearAdminSession, loginRequest, verifyMfaRequest } from "@/lib/api";
-import { toast } from "@/lib/toast";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import {
   EyeIcon,
   EyeOffIcon,
   LockIcon,
   MailIcon,
 } from "@/components/icons";
+import { FieldError } from "@/components/ui/field-error";
+import { clearAdminSession, loginRequest, verifyMfaRequest } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import {
+  authenticatorCodeSchema,
+  type CodeFormValues,
+  type LoginFormValues,
+  loginSchema,
+} from "@/lib/validation/auth";
+
+const buttonClass =
+  "h-12 w-full rounded-xl bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70";
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
-  const [mfaCode, setMfaCode] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const credentials = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    mode: "onTouched",
+    defaultValues: { email: "", password: "" },
+  });
+  const codeForm = useForm<CodeFormValues>({
+    resolver: zodResolver(authenticatorCodeSchema),
+    mode: "onTouched",
+    defaultValues: { code: "" },
+  });
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("reason") === "idle") {
@@ -36,16 +55,13 @@ export function LoginForm() {
     router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setLoading(true);
-
+  async function onCredentials(values: LoginFormValues) {
     try {
-      const result = await loginRequest(email.trim(), password);
+      const result = await loginRequest(values.email, values.password);
 
       if (result.mfaRequired) {
+        codeForm.reset({ code: "" });
         setMfaToken(result.mfaToken);
-        setMfaCode("");
         return;
       }
 
@@ -55,17 +71,13 @@ export function LoginForm() {
         "Login failed",
         err instanceof Error ? err.message : "Check your email and password.",
       );
-    } finally {
-      setLoading(false);
     }
   }
 
-  async function onVerifyMfa(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function onVerify(values: CodeFormValues) {
     if (!mfaToken) return;
-    setLoading(true);
     try {
-      await verifyMfaRequest(mfaToken, mfaCode.trim());
+      await verifyMfaRequest(mfaToken, values.code);
       finishSignIn();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Try again.";
@@ -75,15 +87,15 @@ export function LoginForm() {
       } else {
         toast.error("Verification failed", message);
       }
-    } finally {
-      setLoading(false);
     }
   }
 
   if (mfaToken) {
+    const { errors, isSubmitting } = codeForm.formState;
     return (
       <form
-        onSubmit={onVerifyMfa}
+        onSubmit={codeForm.handleSubmit(onVerify)}
+        noValidate
         className="animate-soft-scale delay-2 flex w-full max-w-[420px] flex-col rounded-[2rem] bg-card px-8 py-10 shadow-[0_24px_60px_rgba(5,28,61,0.14)] sm:px-10 sm:py-12"
       >
         <div className="text-center">
@@ -99,35 +111,33 @@ export function LoginForm() {
           </p>
         </div>
 
-        <label className="mt-9 block">
-          <span className="mb-2 block text-sm font-semibold text-navy">
-            Verification code
-          </span>
-          <input
-            type="text"
-            name="code"
-            inputMode="text"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-            maxLength={20}
-            value={mfaCode}
-            onChange={(event) => setMfaCode(event.target.value)}
-            placeholder="123456"
-            className="h-12 w-full rounded-xl border border-border bg-input px-4 text-center text-lg tracking-[0.3em] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
+        <div className="mt-9">
+          <label className="block">
+            <span className="mb-2 block text-sm font-semibold text-navy">
+              Verification code
+            </span>
+            <input
+              type="text"
+              inputMode="text"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={20}
+              placeholder="123456"
+              aria-invalid={errors.code ? true : undefined}
+              aria-describedby={errors.code ? "code-error" : undefined}
+              className="h-12 w-full rounded-xl border border-border bg-input px-4 text-center text-lg tracking-[0.3em] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
+              {...codeForm.register("code")}
+            />
+          </label>
+          <FieldError id="code-error" message={errors.code?.message} />
+        </div>
 
-        <button
-          type="submit"
-          disabled={loading || mfaCode.trim().length < 6}
-          className="mt-6 h-12 w-full rounded-xl bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {loading ? "Verifying…" : "Verify and sign in"}
+        <button type="submit" disabled={isSubmitting} className={`mt-6 ${buttonClass}`}>
+          {isSubmitting ? "Verifying…" : "Verify and sign in"}
         </button>
         <button
           type="button"
-          disabled={loading}
+          disabled={isSubmitting}
           onClick={() => setMfaToken(null)}
           className="mt-3 text-sm font-semibold text-slate transition hover:text-navy"
         >
@@ -137,9 +147,11 @@ export function LoginForm() {
     );
   }
 
+  const { errors, isSubmitting } = credentials.formState;
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={credentials.handleSubmit(onCredentials)}
+      noValidate
       className="animate-soft-scale delay-2 flex w-full max-w-[420px] flex-col rounded-[2rem] bg-card px-8 py-10 shadow-[0_24px_60px_rgba(5,28,61,0.14)] sm:px-10 sm:py-12"
     >
       <div className="text-center">
@@ -152,64 +164,63 @@ export function LoginForm() {
       </div>
 
       <div className="mt-9 space-y-5">
-        <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-navy">
-            Email address
-          </span>
-          <span className="relative block">
-            <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate" />
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@workvale.local"
-              className="h-12 w-full rounded-xl border border-border bg-input pr-4 pl-11 text-[15px] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
-            />
-          </span>
-        </label>
+        <div>
+          <label className="block">
+            <span className="mb-2 block text-sm font-semibold text-navy">
+              Email address
+            </span>
+            <span className="relative block">
+              <MailIcon className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate" />
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="admin@workvale.local"
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? "email-error" : undefined}
+                className="h-12 w-full rounded-xl border border-border bg-input pr-4 pl-11 text-[15px] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
+                {...credentials.register("email")}
+              />
+            </span>
+          </label>
+          <FieldError id="email-error" message={errors.email?.message} />
+        </div>
 
-        <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-navy">
-            Password
-          </span>
-          <span className="relative block">
-            <LockIcon className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate" />
-            <input
-              type={showPassword ? "text" : "password"}
-              name="password"
-              autoComplete="current-password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="••••••••"
-              className="h-12 w-full rounded-xl border border-border bg-input pr-11 pl-11 text-[15px] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate transition hover:text-navy"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? (
-                <EyeIcon className="h-[18px] w-[18px]" />
-              ) : (
-                <EyeOffIcon className="h-[18px] w-[18px]" />
-              )}
-            </button>
-          </span>
-        </label>
+        <div>
+          <label className="block">
+            <span className="mb-2 block text-sm font-semibold text-navy">
+              Password
+            </span>
+            <span className="relative block">
+              <LockIcon className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-slate" />
+              <input
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="••••••••"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? "password-error" : undefined}
+                className="h-12 w-full rounded-xl border border-border bg-input pr-11 pl-11 text-[15px] text-navy outline-none transition placeholder:text-slate/55 focus:border-primary focus:ring-2 focus:ring-primary/20"
+                {...credentials.register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate transition hover:text-navy"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? (
+                  <EyeIcon className="h-[18px] w-[18px]" />
+                ) : (
+                  <EyeOffIcon className="h-[18px] w-[18px]" />
+                )}
+              </button>
+            </span>
+          </label>
+          <FieldError id="password-error" message={errors.password?.message} />
+        </div>
       </div>
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-6 h-12 w-full rounded-xl bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
-      >
-        {loading ? "Logging in…" : "Log in"}
+      <button type="submit" disabled={isSubmitting} className={`mt-6 ${buttonClass}`}>
+        {isSubmitting ? "Logging in…" : "Log in"}
       </button>
     </form>
   );

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
@@ -465,132 +466,147 @@ export function EmployeesPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-medium">Employee</th>
-                    <th className="px-5 py-3 font-medium">Employee ID</th>
-                    <th className="px-5 py-3 font-medium">Company</th>
-                    <th className="px-5 py-3 font-medium">Employment Type</th>
-                    <th className="px-5 py-3 font-medium">Job Title</th>
-                    <th className="px-5 py-3 font-medium">Client Company</th>
-                    <th className="px-5 py-3 font-medium">Date Added</th>
-                    <th className="px-5 py-3 font-medium">Status</th>
-                    <th className="px-5 py-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((employee) => (
-                    <tr
-                      key={employee.id}
-                      className="border-t border-border align-top"
+            <DataTable
+              caption="Employees across registered companies"
+              rows={paged}
+              rowKey={(employee) => employee.id}
+              rowClassName="align-top"
+              columns={[
+                {
+                  id: "employee",
+                  header: "Employee",
+                  cell: (employee) => (
+                    <button
+                      type="button"
+                      onClick={() => openProfile(employee)}
+                      className="flex items-start gap-3 text-left"
                     >
-                      <td className="px-5 py-4">
-                        <button
-                          type="button"
-                          onClick={() => openProfile(employee)}
-                          className="flex items-start gap-3 text-left"
-                        >
-                          <span
-                            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: employee.accent }}
-                          >
-                            {employee.initials}
-                          </span>
-                          <span>
-                            <span className="block font-semibold text-navy">
-                              {fullName(employee)}
-                            </span>
-                            <span className="block text-xs text-muted">
-                              {employee.email}
-                            </span>
-                          </span>
-                        </button>
-                      </td>
-                      <td className="px-5 py-4 font-medium text-navy">
-                        {employee.employeeId}
-                      </td>
-                      <td className="px-5 py-4 text-navy">
-                        {employee.companyName}
-                      </td>
-                      <td className="px-5 py-4">
-                        <TypePill type={employee.employmentType} />
-                      </td>
-                      <td className="px-5 py-4 text-navy">{employee.jobTitle}</td>
-                      <td className="px-5 py-4 text-muted">
-                        {employee.clientCompany ?? "—"}
-                      </td>
-                      <td className="px-5 py-4 text-muted">
-                        {employee.dateAdded}
-                      </td>
-                      <td className="px-5 py-4">
-                        <Pill
-                          tone={employmentStatusTone[employee.employmentStatus]}
-                        >
-                          {employee.employmentStatus}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div
-                          className="relative"
-                          ref={menuOpenId === employee.id ? menuRef : undefined}
-                        >
-                          <button
-                            type="button"
-                            aria-label={`Actions for ${fullName(employee)}`}
-                            onClick={() =>
-                              setMenuOpenId((id) =>
-                                id === employee.id ? null : employee.id,
-                              )
-                            }
-                            className="rounded-lg border border-border px-2.5 py-1.5 text-navy hover:bg-surface"
-                          >
-                            ⋯
-                          </button>
-                          {menuOpenId === employee.id ? (
-                            <div className="absolute right-0 z-10 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-white py-1 shadow-[0_12px_30px_rgba(5,28,61,0.12)]">
-                              <MenuItem
-                                label="View Profile"
-                                onClick={() => openProfile(employee)}
-                              />
-                              <MenuItem
-                                label="View Company"
-                                onClick={() => {
-                                  setMenuOpenId(null);
-                                  router.push(`/companies/${employee.companyId}`);
-                                }}
-                              />
-                              <MenuItem
-                                label="View Account Activity"
-                                onClick={() => {
-                                  setMenuOpenId(null);
-                                  router.push(
-                                    `/employees/${employee.id}?tab=activity`,
-                                  );
-                                }}
-                              />
-                              <div className="my-1 border-t border-border" />
-                              <MenuItem
-                                label="Restrict Platform Access"
-                                tone="warning"
-                                onClick={() => {
-                                  setMenuOpenId(null);
-                                  toast.info(
-                                    "Platform access",
-                                    "Access restriction is managed from company user administration.",
-                                  );
-                                }}
-                              />
-                            </div>
-                          ) : null}
+                      <span
+                        className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: employee.accent }}
+                      >
+                        {employee.initials}
+                      </span>
+                      <span>
+                        <span className="block font-semibold text-navy">
+                          {fullName(employee)}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {employee.email}
+                        </span>
+                      </span>
+                    </button>
+                  ),
+                },
+                {
+                  id: "employeeId",
+                  header: "Employee ID",
+                  className: "font-medium text-navy",
+                  cell: (employee) => employee.employeeId,
+                },
+                {
+                  id: "company",
+                  header: "Company",
+                  className: "text-navy",
+                  cell: (employee) => employee.companyName,
+                },
+                {
+                  id: "employmentType",
+                  header: "Employment Type",
+                  cell: (employee) => (
+                    <TypePill type={employee.employmentType} />
+                  ),
+                },
+                {
+                  id: "jobTitle",
+                  header: "Job Title",
+                  className: "text-navy",
+                  cell: (employee) => employee.jobTitle,
+                },
+                {
+                  id: "clientCompany",
+                  header: "Client Company",
+                  className: "text-muted",
+                  cell: (employee) => employee.clientCompany ?? "—",
+                },
+                {
+                  id: "dateAdded",
+                  header: "Date Added",
+                  className: "text-muted",
+                  cell: (employee) => employee.dateAdded,
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  cell: (employee) => (
+                    <Pill
+                      tone={employmentStatusTone[employee.employmentStatus]}
+                    >
+                      {employee.employmentStatus}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  cell: (employee) => (
+                    <div
+                      className="relative"
+                      ref={menuOpenId === employee.id ? menuRef : undefined}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Actions for ${fullName(employee)}`}
+                        onClick={() =>
+                          setMenuOpenId((id) =>
+                            id === employee.id ? null : employee.id,
+                          )
+                        }
+                        className="rounded-lg border border-border px-2.5 py-1.5 text-navy hover:bg-surface"
+                      >
+                        ⋯
+                      </button>
+                      {menuOpenId === employee.id ? (
+                        <div className="absolute right-0 z-10 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-white py-1 shadow-[0_12px_30px_rgba(5,28,61,0.12)]">
+                          <MenuItem
+                            label="View Profile"
+                            onClick={() => openProfile(employee)}
+                          />
+                          <MenuItem
+                            label="View Company"
+                            onClick={() => {
+                              setMenuOpenId(null);
+                              router.push(`/companies/${employee.companyId}`);
+                            }}
+                          />
+                          <MenuItem
+                            label="View Account Activity"
+                            onClick={() => {
+                              setMenuOpenId(null);
+                              router.push(
+                                `/employees/${employee.id}?tab=activity`,
+                              );
+                            }}
+                          />
+                          <div className="my-1 border-t border-border" />
+                          <MenuItem
+                            label="Restrict Platform Access"
+                            tone="warning"
+                            onClick={() => {
+                              setMenuOpenId(null);
+                              toast.info(
+                                "Platform access",
+                                "Access restriction is managed from company user administration.",
+                              );
+                            }}
+                          />
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      ) : null}
+                    </div>
+                  ),
+                },
+              ]}
+            />
             <TablePagination
               page={currentPage}
               pageSize={pageSize}

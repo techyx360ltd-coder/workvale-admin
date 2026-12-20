@@ -1,253 +1,79 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
-import {
-  FieldInput,
-  FieldLabel,
-  FieldTextarea,
-} from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
-import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { StatCard } from "@/components/ui/stat-card";
 import {
-  createDemoIntegrations,
-  formatIntegrationTimestamp,
-  getIntegrationStats,
-  integrationCategoryOptions,
-  integrationQuickTabs,
-  integrationStatusOptions,
-  matchesIntegrationQuickTab,
-  type IntegrationCategory,
-  type IntegrationEnvironment,
-  type IntegrationQuickTab,
-  type IntegrationRecord,
-  type IntegrationStatus,
-} from "@/lib/demo-integrations";
-import { toast } from "@/lib/toast";
+  listPlatformProviderStatuses,
+  type ApiPlatformProviderStatus,
+} from "@/lib/api";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
 
-type ConfirmAction = "connect" | "disconnect" | "disable" | null;
-
-type ConfigForm = {
-  environment: IntegrationEnvironment;
-  publicKey: string;
-  secretKey: string;
-  webhookUrl: string;
-  configNotes: string;
-  enabled: boolean;
-};
-
-const integrationStatusTone: Record<IntegrationStatus, PillTone> = {
+const statusTone: Record<ApiPlatformProviderStatus["status"], PillTone> = {
   Connected: "success",
   Disconnected: "muted",
   Error: "danger",
   "Coming soon": "accent",
 };
 
+const EMPTY_ITEMS: ApiPlatformProviderStatus[] = [];
+
 export function IntegrationsPage() {
-  const [items, setItems] = useState<IntegrationRecord[]>(() =>
-    createDemoIntegrations(),
-  );
   const [search, setSearch] = useState("");
-  const [quickTab, setQuickTab] = useState<IntegrationQuickTab>("all");
-  const [category, setCategory] = useState<IntegrationCategory | "all">("all");
-  const [status, setStatus] = useState<IntegrationStatus | "all">("all");
-  const [detailTarget, setDetailTarget] = useState<IntegrationRecord | null>(
-    null,
-  );
-  const [configTarget, setConfigTarget] = useState<IntegrationRecord | null>(
-    null,
-  );
-  const [form, setForm] = useState<ConfigForm>({
-    environment: "Live",
-    publicKey: "",
-    secretKey: "",
-    webhookUrl: "",
-    configNotes: "",
-    enabled: true,
+  const [category, setCategory] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [detailTarget, setDetailTarget] =
+    useState<ApiPlatformProviderStatus | null>(null);
+
+  const providersQuery = useQuery({
+    queryKey: ["integrations", "providers"] as const,
+    queryFn: () => listPlatformProviderStatuses(),
   });
-  const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-  const [confirmTarget, setConfirmTarget] = useState<IntegrationRecord | null>(
-    null,
+  useQueryErrorToast(
+    providersQuery.error,
+    "Could not load platform provider status",
   );
 
-  const stats = useMemo(() => getIntegrationStats(items), [items]);
+  const items = providersQuery.data?.items ?? EMPTY_ITEMS;
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(items.map((item) => item.category)));
+    return [
+      { value: "all", label: "All categories" },
+      ...unique.map((value) => ({ value, label: value })),
+    ];
+  }, [items]);
+
+  const stats = useMemo(() => {
+    const connected = items.filter((i) => i.status === "Connected").length;
+    const attention = items.filter(
+      (i) => i.status === "Disconnected" || i.status === "Error",
+    ).length;
+    const comingSoon = items.filter((i) => i.status === "Coming soon").length;
+    return { total: items.length, connected, attention, comingSoon };
+  }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (!matchesIntegrationQuickTab(item, quickTab)) return false;
       if (category !== "all" && item.category !== category) return false;
       if (status !== "all" && item.status !== status) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
         item.provider.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q) ||
-        item.slug.toLowerCase().includes(q)
+        item.description.toLowerCase().includes(q)
       );
     });
-  }, [items, search, quickTab, category, status]);
+  }, [items, search, category, status]);
 
   const hasActiveFilters =
-    Boolean(search.trim()) ||
-    quickTab !== "all" ||
-    category !== "all" ||
-    status !== "all";
-
-  useEffect(() => {
-    setDetailTarget((current) => {
-      if (!current) return current;
-      return items.find((item) => item.id === current.id) ?? null;
-    });
-  }, [items]);
-
-  function clearFilters() {
-    setSearch("");
-    setQuickTab("all");
-    setCategory("all");
-    setStatus("all");
-  }
-
-  function openConfigure(item: IntegrationRecord) {
-    if (item.status === "Coming soon") {
-      toast.error(
-        "Not available yet",
-        `${item.name} is scheduled for a later release.`,
-      );
-      return;
-    }
-    setConfigTarget(item);
-    setForm({
-      environment: item.environment === "N/A" ? "Live" : item.environment,
-      publicKey: "",
-      secretKey: "",
-      webhookUrl: item.webhookUrl ?? "",
-      configNotes: item.configNotes,
-      enabled: item.enabled,
-    });
-  }
-
-  function requestConfirm(
-    item: IntegrationRecord,
-    action: Exclude<ConfirmAction, null>,
-  ) {
-    if (item.status === "Coming soon" && action === "connect") {
-      toast.error(
-        "Not available yet",
-        `${item.name} is scheduled for a later release.`,
-      );
-      return;
-    }
-    setConfirmTarget(item);
-    setConfirmAction(action);
-  }
-
-  function applyConfirm() {
-    if (!confirmTarget || !confirmAction) return;
-    setConfirming(true);
-
-    const now = new Date().toISOString();
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== confirmTarget.id) return item;
-        if (confirmAction === "connect") {
-          return {
-            ...item,
-            status: "Connected",
-            enabled: true,
-            environment:
-              item.environment === "N/A" ? "Live" : item.environment,
-            lastError: null,
-            lastSyncedAt: now,
-            secretHint: item.secretHint ?? "••••••••connected",
-            updatedAt: now,
-          };
-        }
-        if (confirmAction === "disconnect") {
-          return {
-            ...item,
-            status: "Disconnected",
-            enabled: false,
-            lastSyncedAt: null,
-            lastError: null,
-            secretHint: null,
-            publicKeyHint: null,
-            updatedAt: now,
-          };
-        }
-        return {
-          ...item,
-          enabled: false,
-          status: item.status === "Error" ? "Disconnected" : item.status,
-          updatedAt: now,
-        };
-      }),
-    );
-
-    const labels = {
-      connect: "Connected",
-      disconnect: "Disconnected",
-      disable: "Disabled",
-    } as const;
-    toast.success(labels[confirmAction], confirmTarget.name);
-    setConfirmAction(null);
-    setConfirmTarget(null);
-    setConfirming(false);
-  }
-
-  function saveConfig(event: FormEvent) {
-    event.preventDefault();
-    if (!configTarget) return;
-
-    if (!form.secretKey.trim() && !configTarget.secretHint) {
-      toast.error("Missing credentials", "Provide a secret key or token.");
-      return;
-    }
-
-    setSaving(true);
-    const now = new Date().toISOString();
-    const secretHint = form.secretKey.trim()
-      ? `••••••••${form.secretKey.trim().slice(-4)}`
-      : configTarget.secretHint;
-    const publicKeyHint = form.publicKey.trim()
-      ? `••••••••${form.publicKey.trim().slice(-4)}`
-      : configTarget.publicKeyHint;
-
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== configTarget.id) return item;
-        return {
-          ...item,
-          environment: form.environment,
-          webhookUrl: form.webhookUrl.trim() || null,
-          configNotes: form.configNotes.trim(),
-          enabled: form.enabled,
-          status: form.enabled
-            ? item.status === "Error"
-              ? "Connected"
-              : item.status === "Disconnected"
-                ? "Connected"
-                : item.status
-            : "Disconnected",
-          lastError: form.enabled ? null : item.lastError,
-          lastSyncedAt: form.enabled ? now : item.lastSyncedAt,
-          secretHint: form.enabled ? secretHint : null,
-          publicKeyHint: form.enabled ? publicKeyHint : null,
-          updatedAt: now,
-        };
-      }),
-    );
-
-    toast.success("Integration saved", configTarget.name);
-    setConfigTarget(null);
-    setSaving(false);
-  }
+    Boolean(search.trim()) || category !== "all" || status !== "all";
 
   return (
     <div className="space-y-6 px-6 pt-8 pb-8 lg:px-8">
@@ -257,217 +83,151 @@ export function IntegrationsPage() {
             Integrations
           </h1>
           <p className="mt-1.5 text-sm text-muted sm:text-base">
-            Connect payment rails, email, storage, and messaging services used
-            across the WorkVale platform.
+            Live status of payment, storage, email, and queue providers
+            configured on the WorkVale backend.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => providersQuery.refetch()}
+          disabled={providersQuery.isFetching}
+          className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy transition hover:bg-surface disabled:opacity-50"
+        >
+          {providersQuery.isFetching ? "Checking…" : "Refresh status"}
+        </button>
+      </div>
+
+      <div
+        role="status"
+        className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-navy"
+      >
+        <p className="font-semibold">Managed via backend environment</p>
+        <p className="mt-0.5 text-muted">
+          Status below is live from <code className="font-mono text-xs">/platform/integrations/providers</code>.
+          Secrets are never returned to the browser; rotate keys in the backend
+          environment and restart the API.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Catalog"
-          value={stats.total}
-          hint="Platform integrations"
+          label="Providers"
+          value={providersQuery.isPending ? "—" : stats.total}
+          hint="Platform services"
         />
         <StatCard
           label="Connected"
-          value={stats.connected}
-          hint="Live and healthy"
+          value={providersQuery.isPending ? "—" : stats.connected}
+          hint="Configured in backend env"
           tone="success"
         />
         <StatCard
-          label="Needs attention"
-          value={stats.attention}
-          hint="Errors or failed sync"
-          tone="danger"
+          label="Not configured"
+          value={providersQuery.isPending ? "—" : stats.attention}
+          hint="Disconnected or fallback mode"
+          tone={stats.attention > 0 ? "warning" : undefined}
         />
         <StatCard
-          label="Available"
-          value={stats.available}
-          hint="Disconnected or coming soon"
-          tone="info"
+          label="Coming soon"
+          value={providersQuery.isPending ? "—" : stats.comingSoon}
+          hint="Planned integrations"
         />
       </div>
 
-      <div className="rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-        <div className="flex flex-col gap-4 border-b border-border px-5 py-4">
-          <div className="flex flex-wrap gap-2">
-            {integrationQuickTabs.map((tab) => {
-              const active = quickTab === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  onClick={() => setQuickTab(tab.value)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
-                    active
-                      ? "bg-primary text-white"
-                      : "bg-surface text-muted hover:text-navy"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <label className="relative min-w-0 flex-1">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search integrations…"
-                className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-              />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2 lg:w-[420px]">
-              <CustomSelect
-                value={category}
-                onChange={(value) =>
-                  setCategory(value as IntegrationCategory | "all")
-                }
-                options={integrationCategoryOptions}
-              />
-              <CustomSelect
-                value={status}
-                onChange={(value) =>
-                  setStatus(value as IntegrationStatus | "all")
-                }
-                options={integrationStatusOptions}
-              />
-            </div>
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-sm font-semibold text-primary hover:underline"
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
+      <div className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_200px_200px]">
+          <label className="relative block">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search providers…"
+              className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-9 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+          <CustomSelect
+            value={category}
+            onChange={setCategory}
+            options={categories}
+          />
+          <CustomSelect
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "All statuses" },
+              { value: "Connected", label: "Connected" },
+              { value: "Disconnected", label: "Disconnected" },
+              { value: "Coming soon", label: "Coming soon" },
+            ]}
+          />
         </div>
 
-        {filtered.length === 0 ? (
-          <EmptyState
-            title="No integrations match"
-            description="Try another search or clear filters to see the full catalog."
-            actionLabel="Clear filters"
-            onAction={clearFilters}
-          />
+        {providersQuery.isPending ? (
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-48 animate-pulse rounded-2xl border border-border bg-surface"
+              />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="mt-6">
+            <EmptyState
+              title="No matching providers"
+              description="Try clearing your search or filters."
+              actionLabel={hasActiveFilters ? "Clear filters" : undefined}
+              onAction={
+                hasActiveFilters
+                  ? () => {
+                      setSearch("");
+                      setCategory("all");
+                      setStatus("all");
+                    }
+                  : undefined
+              }
+            />
+          </div>
         ) : (
-          <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((item) => (
               <article
                 key={item.id}
-                className="flex flex-col rounded-2xl border border-border bg-white p-5 shadow-[0_4px_16px_rgba(5,28,61,0.03)]"
+                className="flex flex-col rounded-2xl border border-border bg-white p-5 transition hover:border-primary/30"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                      style={{ backgroundColor: item.accent }}
-                    >
-                      {item.initials}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="truncate text-base font-semibold text-navy">
-                        {item.name}
-                      </h3>
-                      <p className="truncate text-xs text-muted">
-                        {item.provider}
-                      </p>
-                    </div>
+                  <div>
+                    <h2 className="text-base font-semibold text-navy">
+                      {item.name}
+                    </h2>
+                    <p className="text-xs text-muted">{item.provider}</p>
                   </div>
-                  <RowActionsMenu
-                    aria-label={`Actions for ${item.name}`}
-                    items={[
-                      {
-                        label: "View details",
-                        onClick: () => setDetailTarget(item),
-                      },
-                      ...(item.status !== "Coming soon"
-                        ? [
-                            {
-                              label: "Configure",
-                              onClick: () => openConfigure(item),
-                            },
-                          ]
-                        : []),
-                      ...(item.status === "Connected" || item.status === "Error"
-                        ? [
-                            {
-                              label: "Disconnect",
-                              onClick: () =>
-                                requestConfirm(item, "disconnect"),
-                              tone: "danger" as const,
-                            },
-                          ]
-                        : item.status === "Disconnected"
-                          ? [
-                              {
-                                label: "Connect",
-                                onClick: () =>
-                                  requestConfirm(item, "connect"),
-                              },
-                            ]
-                          : []),
-                    ]}
-                  />
+                  <Pill tone={statusTone[item.status]}>{item.status}</Pill>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Pill tone={integrationStatusTone[item.status]}>
-                    {item.status}
-                  </Pill>
                   <Pill>{item.category}</Pill>
                   {item.environment !== "N/A" ? (
                     <Pill tone="info">{item.environment}</Pill>
                   ) : null}
                 </div>
 
-                <p className="mt-3 line-clamp-3 flex-1 text-sm text-muted">
+                <p className="mt-3 flex-1 text-sm text-muted">
                   {item.description}
                 </p>
 
-                <div className="mt-4 space-y-1 border-t border-border pt-3 text-xs text-muted">
-                  <p>
-                    Last sync:{" "}
-                    <span className="font-medium text-navy">
-                      {formatIntegrationTimestamp(item.lastSyncedAt)}
-                    </span>
-                  </p>
-                  {item.lastError ? (
-                    <p className="line-clamp-2 font-medium text-danger">
-                      {item.lastError}
-                    </p>
-                  ) : (
-                    <p>
-                      Updated{" "}
-                      <span className="font-medium text-navy">
-                        {formatIntegrationTimestamp(item.updatedAt)}
-                      </span>
-                    </p>
-                  )}
-                </div>
+                <p className="mt-4 border-t border-border pt-3 text-xs text-navy">
+                  {item.detail}
+                </p>
 
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4">
                   <button
                     type="button"
                     onClick={() => setDetailTarget(item)}
                     className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy transition hover:bg-surface"
                   >
                     Details
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openConfigure(item)}
-                    disabled={item.status === "Coming soon"}
-                    className="rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Configure
                   </button>
                 </div>
               </article>
@@ -480,11 +240,11 @@ export function IntegrationsPage() {
         <Modal
           title={detailTarget.name}
           onClose={() => setDetailTarget(null)}
-          size="lg"
+          size="md"
         >
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Pill tone={integrationStatusTone[detailTarget.status]}>
+          <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap gap-2">
+              <Pill tone={statusTone[detailTarget.status]}>
                 {detailTarget.status}
               </Pill>
               <Pill>{detailTarget.category}</Pill>
@@ -492,269 +252,16 @@ export function IntegrationsPage() {
                 <Pill tone="info">{detailTarget.environment}</Pill>
               ) : null}
             </div>
-
-            <p className="text-sm text-muted">{detailTarget.description}</p>
-
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <DetailField label="Provider" value={detailTarget.provider} />
-              <DetailField label="Slug" value={detailTarget.slug} />
-              <DetailField
-                label="Enabled"
-                value={detailTarget.enabled ? "Yes" : "No"}
-              />
-              <DetailField
-                label="Last sync"
-                value={formatIntegrationTimestamp(detailTarget.lastSyncedAt)}
-              />
-              <DetailField
-                label="Public key"
-                value={detailTarget.publicKeyHint ?? "—"}
-              />
-              <DetailField
-                label="Secret"
-                value={detailTarget.secretHint ?? "—"}
-              />
-              <DetailField
-                label="Webhook"
-                value={detailTarget.webhookUrl ?? "—"}
-                className="sm:col-span-2"
-              />
-              <DetailField
-                label="Notes"
-                value={detailTarget.configNotes || "—"}
-                className="sm:col-span-2"
-              />
-            </dl>
-
-            {detailTarget.lastError ? (
-              <div className="rounded-xl border border-danger/20 bg-[#fdecee] px-4 py-3 text-sm text-danger">
-                {detailTarget.lastError}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              {detailTarget.docsUrl !== "#" ? (
-                <a
-                  href={detailTarget.docsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-                >
-                  Provider docs
-                </a>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailTarget(null);
-                  openConfigure(detailTarget);
-                }}
-                disabled={detailTarget.status === "Coming soon"}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Configure
-              </button>
+            <p className="text-muted">{detailTarget.description}</p>
+            <div className="rounded-xl border border-border bg-surface p-3 text-xs text-navy">
+              {detailTarget.detail}
             </div>
+            <p className="text-xs text-muted">
+              Checked at {new Date(detailTarget.updatedAt).toLocaleString()}
+            </p>
           </div>
         </Modal>
       ) : null}
-
-      {configTarget ? (
-        <Modal
-          title={`Configure ${configTarget.name}`}
-          onClose={() => setConfigTarget(null)}
-          dismissible={!saving}
-          size="lg"
-        >
-          <form onSubmit={saveConfig} className="space-y-4">
-            <p className="text-sm text-muted">
-              Demo configuration only — values stay in this session until the
-              platform integrations API is wired.
-            </p>
-
-            <div>
-              <FieldLabel>Environment</FieldLabel>
-              <CustomSelect
-                value={form.environment}
-                onChange={(value) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    environment: value as IntegrationEnvironment,
-                  }))
-                }
-                options={[
-                  { value: "Live", label: "Live" },
-                  { value: "Test", label: "Test" },
-                ]}
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FieldInput
-                id="integration-public-key"
-                label="Public / client key"
-                value={form.publicKey}
-                onChange={(value) =>
-                  setForm((prev) => ({ ...prev, publicKey: value }))
-                }
-                placeholder={
-                  configTarget.publicKeyHint
-                    ? `Replace ${configTarget.publicKeyHint}`
-                    : "Optional"
-                }
-              />
-              <FieldInput
-                id="integration-secret-key"
-                label="Secret / token"
-                value={form.secretKey}
-                onChange={(value) =>
-                  setForm((prev) => ({ ...prev, secretKey: value }))
-                }
-                placeholder={
-                  configTarget.secretHint
-                    ? `Replace ${configTarget.secretHint}`
-                    : "Required to connect"
-                }
-                type="password"
-              />
-            </div>
-
-            <FieldInput
-              id="integration-webhook"
-              label="Webhook URL"
-              value={form.webhookUrl}
-              onChange={(value) =>
-                setForm((prev) => ({ ...prev, webhookUrl: value }))
-              }
-              placeholder="https://api.workvale…/webhooks/…"
-            />
-
-            <FieldTextarea
-              id="integration-notes"
-              label="Notes"
-              value={form.configNotes}
-              onChange={(value) =>
-                setForm((prev) => ({ ...prev, configNotes: value }))
-              }
-              placeholder="Internal notes for ops"
-            />
-
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-              <input
-                type="checkbox"
-                checked={form.enabled}
-                onChange={(event) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    enabled: event.target.checked,
-                  }))
-                }
-                className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-              />
-              <span className="text-sm font-semibold text-navy">
-                Enable this integration
-              </span>
-            </label>
-
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setConfigTarget(null)}
-                className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save configuration"}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      ) : null}
-
-      {confirmAction && confirmTarget ? (
-        <ConfirmModal
-          action={confirmAction}
-          name={confirmTarget.name}
-          confirming={confirming}
-          onCancel={() => {
-            if (confirming) return;
-            setConfirmAction(null);
-            setConfirmTarget(null);
-          }}
-          onConfirm={applyConfirm}
-        />
-      ) : null}
     </div>
-  );
-}
-
-function DetailField({
-  label,
-  value,
-  className = "",
-}: {
-  label: string;
-  value: string;
-  className?: string;
-}) {
-  return (
-    <div className={className}>
-      <dt className="text-xs font-medium text-muted">{label}</dt>
-      <dd className="mt-1 break-all text-sm font-semibold text-navy">{value}</dd>
-    </div>
-  );
-}
-
-function ConfirmModal({
-  action,
-  name,
-  confirming,
-  onCancel,
-  onConfirm,
-}: {
-  action: Exclude<ConfirmAction, null>;
-  name: string;
-  confirming: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const copy =
-    action === "connect"
-      ? {
-          heading: "Connect integration?",
-          body: `Mark ${name} as connected for this demo session.`,
-          confirm: "Connect",
-          danger: false,
-        }
-      : action === "disconnect"
-        ? {
-            heading: "Disconnect integration?",
-            body: `${name} will stop processing events until reconnected.`,
-            confirm: "Disconnect",
-            danger: true,
-          }
-        : {
-            heading: "Disable integration?",
-            body: `${name} will remain configured but inactive.`,
-            confirm: "Disable",
-            danger: true,
-          };
-
-  return (
-    <ConfirmDialog
-      title={copy.heading}
-      description={copy.body}
-      confirmLabel={copy.confirm}
-      tone={copy.danger ? "danger" : "primary"}
-      busy={confirming}
-      onCancel={onCancel}
-      onConfirm={onConfirm}
-    />
   );
 }

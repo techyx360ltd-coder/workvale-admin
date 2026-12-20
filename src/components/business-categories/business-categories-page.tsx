@@ -10,6 +10,7 @@ import {
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { FieldInput, FieldTextarea } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -396,79 +397,86 @@ export function BusinessCategoriesPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-medium">Category</th>
-                    <th className="px-5 py-3 font-medium">Slug</th>
-                    <th className="px-5 py-3 font-medium">Companies</th>
-                    <th className="px-5 py-3 font-medium">Status</th>
-                    <th className="px-5 py-3 font-medium">Updated</th>
-                    <th className="px-5 py-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((category) => (
-                    <tr
-                      key={category.id}
-                      className="border-t border-border align-top"
-                    >
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-navy">{category.name}</p>
-                        <p className="mt-0.5 max-w-md text-xs text-muted">
-                          {category.description}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 font-medium text-muted">
-                        {category.slug}
-                      </td>
-                      <td className="px-5 py-4 font-medium text-navy">
-                        {category.companiesCount.toLocaleString()}
-                      </td>
-                      <td className="px-5 py-4">
-                        <Pill tone={categoryStatusTone[category.status]}>
-                          {category.status}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-4 text-muted">
-                        {category.updatedAt}
-                      </td>
-                      <td className="px-5 py-4">
-                        <RowActionsMenu
-                          aria-label={`Actions for ${category.name}`}
-                          items={[
-                            {
-                              label: "Edit Category",
-                              onClick: () => openEdit(category),
-                            },
-                            category.status === "Active"
-                              ? {
-                                  label: "Deactivate",
-                                  tone: "warning" as const,
-                                  onClick: () =>
-                                    requestConfirm(category, "deactivate"),
-                                }
-                              : {
-                                  label: "Activate",
-                                  onClick: () =>
-                                    requestConfirm(category, "activate"),
-                                },
-                            {
-                              label: "Delete",
-                              tone: "danger" as const,
-                              separatorBefore: true,
+            <DataTable
+              caption="Business categories"
+              rows={paged}
+              rowKey={(category) => category.id}
+              rowClassName="align-top"
+              columns={[
+                {
+                  id: "category",
+                  header: "Category",
+                  cell: (category) => (
+                    <>
+                      <p className="font-semibold text-navy">{category.name}</p>
+                      <p className="mt-0.5 max-w-md text-xs text-muted">
+                        {category.description}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "slug",
+                  header: "Slug",
+                  className: "font-medium text-muted",
+                  cell: (category) => category.slug,
+                },
+                {
+                  id: "companies",
+                  header: "Companies",
+                  className: "font-medium text-navy",
+                  cell: (category) => category.companiesCount.toLocaleString(),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  cell: (category) => (
+                    <Pill tone={categoryStatusTone[category.status]}>
+                      {category.status}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "updated",
+                  header: "Updated",
+                  className: "text-muted",
+                  cell: (category) => category.updatedAt,
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  cell: (category) => (
+                    <RowActionsMenu
+                      aria-label={`Actions for ${category.name}`}
+                      items={[
+                        {
+                          label: "Edit Category",
+                          onClick: () => openEdit(category),
+                        },
+                        category.status === "Active"
+                          ? {
+                              label: "Deactivate",
+                              tone: "warning" as const,
                               onClick: () =>
-                                requestConfirm(category, "delete"),
+                                requestConfirm(category, "deactivate"),
+                            }
+                          : {
+                              label: "Activate",
+                              onClick: () =>
+                                requestConfirm(category, "activate"),
                             },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        {
+                          label: "Delete",
+                          tone: "danger" as const,
+                          separatorBefore: true,
+                          onClick: () => requestConfirm(category, "delete"),
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
             <TablePagination
               page={currentPage}
               pageSize={pageSize}

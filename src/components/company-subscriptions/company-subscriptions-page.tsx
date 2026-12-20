@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { FieldSelect } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -549,126 +550,148 @@ export function CompanySubscriptionsPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Company</th>
-                    <th className="px-5 py-3 font-semibold">Plan</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                    <th className="px-5 py-3 font-semibold">Billing</th>
-                    <th className="px-5 py-3 font-semibold">Seats</th>
-                    <th className="px-5 py-3 font-semibold">Renews</th>
-                    <th className="px-5 py-3 font-semibold">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-b border-border last:border-b-0"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: item.companyAccent }}
-                          >
-                            {item.companyInitials}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-navy">
-                              {item.companyName}
-                            </p>
-                            <p className="truncate text-xs text-muted">
-                              {item.companyEmail}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <PlanPill plan={item.plan} accent={item.planAccent} />
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone={subscriptionStatusTone[item.status]}>
-                          {item.status}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {formatSubscriptionAmount(
-                            item.amount,
-                            item.billingCycle,
-                          )}
+            <DataTable
+              caption="Company subscriptions"
+              rows={paged}
+              rowKey={(item) => item.id}
+              columns={[
+                {
+                  id: "company",
+                  header: "Company",
+                  cell: (item) => (
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: item.companyAccent }}
+                      >
+                        {item.companyInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-navy">
+                          {item.companyName}
                         </p>
-                        <p className="text-xs text-muted">
-                          {item.billingCycle}
-                          {item.autoRenew ? " · Auto-renew" : " · Manual"}
+                        <p className="truncate text-xs text-muted">
+                          {item.companyEmail}
                         </p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">
-                          {item.seatsUsed.toLocaleString()}
-                          {item.seatsAllowance > 0
-                            ? ` / ${item.seatsAllowance.toLocaleString()}`
-                            : " / Custom"}
-                        </p>
-                        <p className="text-xs text-muted">Employees used</p>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <p className="font-semibold text-navy">{item.renewsAt}</p>
-                        <p className="text-xs text-muted">
-                          Started {item.startedAt}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <RowActionsMenu
-                          aria-label={`Actions for ${item.companyName}`}
-                          items={[
-                            {
-                              label: "View Company",
-                              onClick: () => openCompany(item.companyId),
-                            },
-                            {
-                              label: "Change Plan",
-                              onClick: () => openChangePlan(item),
-                            },
-                            ...(item.status === "Past due"
-                              ? [
-                                  {
-                                    label: "Mark as Paid",
-                                    onClick: () =>
-                                      requestConfirm(item, "mark_paid"),
-                                  },
-                                ]
-                              : []),
-                            ...(item.status === "Cancelled"
-                              ? [
-                                  {
-                                    label: "Reactivate",
-                                    onClick: () =>
-                                      requestConfirm(item, "reactivate"),
-                                  },
-                                ]
-                              : [
-                                  {
-                                    label: "Cancel Subscription",
-                                    tone: "danger" as const,
-                                    separatorBefore: true,
-                                    onClick: () =>
-                                      requestConfirm(item, "cancel"),
-                                  },
-                                ]),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  id: "plan",
+                  header: "Plan",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <PlanPill plan={item.plan} accent={item.planAccent} />
+                  ),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <Pill tone={subscriptionStatusTone[item.status]}>
+                      {item.status}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "billing",
+                  header: "Billing",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {formatSubscriptionAmount(
+                          item.amount,
+                          item.billingCycle,
+                        )}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {item.billingCycle}
+                        {item.autoRenew ? " · Auto-renew" : " · Manual"}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "seats",
+                  header: "Seats",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">
+                        {item.seatsUsed.toLocaleString()}
+                        {item.seatsAllowance > 0
+                          ? ` / ${item.seatsAllowance.toLocaleString()}`
+                          : " / Custom"}
+                      </p>
+                      <p className="text-xs text-muted">Employees used</p>
+                    </>
+                  ),
+                },
+                {
+                  id: "renews",
+                  header: "Renews",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <>
+                      <p className="font-semibold text-navy">{item.renewsAt}</p>
+                      <p className="text-xs text-muted">
+                        Started {item.startedAt}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  srOnlyHeader: true,
+                  className: "text-right",
+                  cell: (item) => (
+                    <RowActionsMenu
+                      aria-label={`Actions for ${item.companyName}`}
+                      items={[
+                        {
+                          label: "View Company",
+                          onClick: () => openCompany(item.companyId),
+                        },
+                        {
+                          label: "Change Plan",
+                          onClick: () => openChangePlan(item),
+                        },
+                        ...(item.status === "Past due"
+                          ? [
+                              {
+                                label: "Mark as Paid",
+                                onClick: () =>
+                                  requestConfirm(item, "mark_paid"),
+                              },
+                            ]
+                          : []),
+                        ...(item.status === "Cancelled"
+                          ? [
+                              {
+                                label: "Reactivate",
+                                onClick: () =>
+                                  requestConfirm(item, "reactivate"),
+                              },
+                            ]
+                          : [
+                              {
+                                label: "Cancel Subscription",
+                                tone: "danger" as const,
+                                separatorBefore: true,
+                                onClick: () =>
+                                  requestConfirm(item, "cancel"),
+                              },
+                            ]),
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
 
             <TablePagination
               page={currentPage}

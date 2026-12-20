@@ -102,9 +102,13 @@ export const adminNavSections: AdminNavSection[] = [
         href: "/api-management",
         permissions: ["platform_integrations.read"],
       },
-      { label: "Webhooks", href: "/webhooks", permissions: ["platform_integrations.read"] },
       {
-        label: "AI Services & Usage",
+        label: "Webhooks",
+        href: "/webhooks",
+        permissions: ["platform_integrations.read"],
+      },
+      {
+        label: "AI Services",
         href: "/ai-services",
         permissions: ["platform_integrations.read"],
       },

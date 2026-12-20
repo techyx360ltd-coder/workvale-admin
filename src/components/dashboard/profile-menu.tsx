@@ -71,6 +71,14 @@ export function ProfileMenu() {
           >
             Profile
           </Link>
+          <Link
+            href="/help"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="block px-3 py-2.5 text-sm font-medium text-navy transition hover:bg-surface"
+          >
+            Help Center
+          </Link>
           <button
             type="button"
             role="menuitem"

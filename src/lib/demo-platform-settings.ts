@@ -88,6 +88,13 @@ export type PlatformSettingsState = {
   taxLabel: string;
   taxPercent: string;
   paymentTermsDays: string;
+  invoiceIssuerName: string;
+  invoiceIssuerEmail: string;
+  invoiceIssuerAddress: string;
+  invoiceIssuerRegistrationNumber: string;
+  platformBillingCheckHour: number;
+  platformInvoiceReminderDays: number;
+  subscriptionReminderDays: number;
   maintenanceMode: boolean;
   allowNewCompanies: boolean;
   allowSelfServeSignup: boolean;
@@ -123,6 +130,13 @@ export const defaultPlatformSettings: PlatformSettingsState = {
   taxLabel: "VAT",
   taxPercent: "7.5",
   paymentTermsDays: "14",
+  invoiceIssuerName: "WorkVale",
+  invoiceIssuerEmail: "",
+  invoiceIssuerAddress: "",
+  invoiceIssuerRegistrationNumber: "",
+  platformBillingCheckHour: 1,
+  platformInvoiceReminderDays: 3,
+  subscriptionReminderDays: 7,
   maintenanceMode: false,
   allowNewCompanies: true,
   allowSelfServeSignup: false,

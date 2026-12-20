@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
@@ -323,80 +324,87 @@ export function CompanyVerificationPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-medium">Company</th>
-                    <th className="px-5 py-3 font-medium">
-                      Registration Number
-                    </th>
-                    <th className="min-w-[11rem] px-5 py-3 font-medium">
-                      Business Type
-                    </th>
-                    <th className="px-5 py-3 font-medium">Documents</th>
-                    <th className="px-5 py-3 font-medium">Submitted On</th>
-                    <th className="px-5 py-3 font-medium">
-                      Verification Status
-                    </th>
-                    <th className="px-5 py-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-t border-border align-top"
+            <DataTable
+              caption="Company verification submissions"
+              rows={paged}
+              rowKey={(item) => item.id}
+              rowClassName="align-top"
+              columns={[
+                {
+                  id: "company",
+                  header: "Company",
+                  cell: (item) => (
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: item.accent }}
+                      >
+                        {item.initials}
+                      </span>
+                      <span>
+                        <span className="block font-semibold text-navy">
+                          {item.name}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {item.email || "No email"}
+                        </span>
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  id: "registration",
+                  header: "Registration Number",
+                  className: "text-navy",
+                  cell: (item) => item.registrationNo,
+                },
+                {
+                  id: "businessType",
+                  header: "Business Type",
+                  headerClassName: "min-w-[11rem]",
+                  className: "min-w-[11rem] whitespace-normal text-navy",
+                  cell: (item) => item.businessType,
+                },
+                {
+                  id: "documents",
+                  header: "Documents",
+                  className: "font-medium text-navy",
+                  cell: (item) => item.documentsCount,
+                },
+                {
+                  id: "submitted",
+                  header: "Submitted On",
+                  className: "text-muted",
+                  cell: (item) => item.submittedOn,
+                },
+                {
+                  id: "status",
+                  header: "Verification Status",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <Pill tone={reviewStatusTone[item.status]}>
+                      {item.status}
+                    </Pill>
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  className: "whitespace-nowrap",
+                  cell: (item) => (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(`/company-verification/${item.id}`)
+                      }
+                      className="inline-flex whitespace-nowrap rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
                     >
-                      <td className="px-5 py-4">
-                        <div className="flex items-start gap-3">
-                          <span
-                            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: item.accent }}
-                          >
-                            {item.initials}
-                          </span>
-                          <span>
-                            <span className="block font-semibold text-navy">
-                              {item.name}
-                            </span>
-                            <span className="block text-xs text-muted">
-                              {item.email || "No email"}
-                            </span>
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-navy">
-                        {item.registrationNo}
-                      </td>
-                      <td className="min-w-[11rem] px-5 py-4 whitespace-normal text-navy">
-                        {item.businessType}
-                      </td>
-                      <td className="px-5 py-4 font-medium text-navy">
-                        {item.documentsCount}
-                      </td>
-                      <td className="px-5 py-4 text-muted">{item.submittedOn}</td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone={reviewStatusTone[item.status]}>
-                          {item.status}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            router.push(`/company-verification/${item.id}`)
-                          }
-                          className="inline-flex whitespace-nowrap rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
-                        >
-                          View Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      View Details
+                    </button>
+                  ),
+                },
+              ]}
+            />
             <TablePagination
               page={currentPage}
               pageSize={pageSize}

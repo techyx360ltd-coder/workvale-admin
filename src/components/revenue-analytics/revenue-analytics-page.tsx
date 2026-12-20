@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import {
@@ -518,61 +519,64 @@ export function RevenueAnalyticsPage() {
               No subscribed companies yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Company</th>
-                    <th className="px-5 py-3 font-semibold">Plan</th>
-                    <th className="px-5 py-3 font-semibold">MRR</th>
-                    <th className="px-5 py-3 font-semibold">Paid volume</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topCompanies.map((company) => (
-                    <tr
-                      key={company.id}
-                      className="border-b border-border last:border-b-0"
-                    >
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                            style={{ backgroundColor: company.accent }}
-                          >
-                            {company.initials}
-                          </span>
-                          <Link
-                            href={`/companies/${company.id}`}
-                            className="truncate font-semibold text-navy hover:text-primary"
-                          >
-                            {company.name}
-                          </Link>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <PlanPill
-                          plan={company.plan}
-                          accent={company.planAccent}
-                        />
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap font-semibold text-navy">
-                        {formatRevenue(company.mrr)}
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-muted">
-                        {formatRevenue(company.paidVolume)}
-                      </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <Pill tone={subscriptionStatusTone(company.status)}>
-                          {company.status}
-                        </Pill>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Top companies by estimated MRR"
+              rows={topCompanies}
+              rowKey={(company) => company.id}
+              columns={[
+                {
+                  id: "company",
+                  header: "Company",
+                  className: "whitespace-nowrap",
+                  cell: (company) => (
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: company.accent }}
+                      >
+                        {company.initials}
+                      </span>
+                      <Link
+                        href={`/companies/${company.id}`}
+                        className="truncate font-semibold text-navy hover:text-primary"
+                      >
+                        {company.name}
+                      </Link>
+                    </div>
+                  ),
+                },
+                {
+                  id: "plan",
+                  header: "Plan",
+                  className: "whitespace-nowrap",
+                  cell: (company) => (
+                    <PlanPill plan={company.plan} accent={company.planAccent} />
+                  ),
+                },
+                {
+                  id: "mrr",
+                  header: "MRR",
+                  className: "whitespace-nowrap font-semibold text-navy",
+                  cell: (company) => formatRevenue(company.mrr),
+                },
+                {
+                  id: "paidVolume",
+                  header: "Paid volume",
+                  className: "whitespace-nowrap text-muted",
+                  cell: (company) => formatRevenue(company.paidVolume),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  className: "whitespace-nowrap",
+                  cell: (company) => (
+                    <Pill tone={subscriptionStatusTone(company.status)}>
+                      {company.status}
+                    </Pill>
+                  ),
+                },
+              ]}
+            />
           )}
         </article>
       </div>

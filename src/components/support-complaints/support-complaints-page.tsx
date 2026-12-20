@@ -10,11 +10,13 @@ import {
 } from "react";
 import Link from "next/link";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useSearchParamState } from "@/lib/use-search-param-state";
 import {
   FieldInput,
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
@@ -118,7 +120,7 @@ export function SupportComplaintsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchParamState();
   const [quickTab, setQuickTab] = useState<SupportQuickTab>("all");
   const [status, setStatus] = useState<SupportTicketStatus | "all">("all");
   const [priority, setPriority] = useState<SupportTicketPriority | "all">(
@@ -290,12 +292,9 @@ export function SupportComplaintsPage() {
       .then((result) => {
         if (cancelled) return;
         setDetailHasUnread(false);
-        setServerStats((current) => {
-          if (!current) return current;
-          const next = { ...current, unread: result.unread };
-          emitSupportTicketsStats({ open: next.open, unread: next.unread });
-          return next;
-        });
+        setServerStats((current) =>
+          current ? { ...current, unread: result.unread } : current,
+        );
         void refreshSupportStats();
       })
       .catch(() => {
@@ -619,155 +618,173 @@ export function SupportComplaintsPage() {
             No tickets match these filters.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Ticket</th>
-                  <th className="px-5 py-3 font-semibold">Company</th>
-                  <th className="px-5 py-3 font-semibold">Type</th>
-                  <th className="px-5 py-3 font-semibold">Priority</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Assignee</th>
-                  <th className="px-5 py-3 font-semibold">Updated</th>
-                  <th className="px-5 py-3 font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paged.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="border-b border-border last:border-b-0"
+          <DataTable
+            caption="Support tickets and complaints"
+            rows={paged}
+            rowKey={(item) => item.id}
+            rowClassName="align-top"
+            columns={[
+              {
+                id: "ticket",
+                header: "Ticket",
+                cell: (item) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailTarget(item);
+                      setNoteDraft("");
+                      setNoteInternal(true);
+                    }}
+                    className="block max-w-[22rem] text-left"
                   >
-                    <td className="px-5 py-4 align-top">
-                      <button
-                        type="button"
-                        onClick={() => {
+                    <p className="whitespace-nowrap font-semibold text-navy hover:text-primary">
+                      {item.reference}
+                    </p>
+                    <p
+                      className="mt-1 truncate text-xs text-muted"
+                      title={item.subject}
+                    >
+                      {item.subject}
+                    </p>
+                  </button>
+                ),
+              },
+              {
+                id: "company",
+                header: "Company",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                      style={{ backgroundColor: item.companyAccent }}
+                    >
+                      {item.companyInitials}
+                    </span>
+                    <Link
+                      href={`/companies/${item.companyId}`}
+                      className="font-semibold text-navy hover:text-primary"
+                    >
+                      {item.companyName}
+                    </Link>
+                  </div>
+                ),
+              },
+              {
+                id: "type",
+                header: "Type",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <Pill tone={ticketTypeTone[item.type]}>{item.type}</Pill>
+                ),
+              },
+              {
+                id: "priority",
+                header: "Priority",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <Pill tone={ticketPriorityTone[item.priority]}>
+                    {item.priority}
+                  </Pill>
+                ),
+              },
+              {
+                id: "status",
+                header: "Status",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <Pill tone={ticketStatusTone[item.status]}>
+                    {item.status}
+                  </Pill>
+                ),
+              },
+              {
+                id: "assignee",
+                header: "Assignee",
+                className: "whitespace-nowrap text-muted",
+                cell: (item) => item.assigneeName ?? "Unassigned",
+              },
+              {
+                id: "updated",
+                header: "Updated",
+                className: "whitespace-nowrap text-muted",
+                cell: (item) => item.updatedAt,
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                className: "whitespace-nowrap",
+                cell: (item) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${item.reference}`}
+                    items={[
+                      {
+                        label: "View details",
+                        onClick: () => {
                           setDetailTarget(item);
                           setNoteDraft("");
                           setNoteInternal(true);
-                        }}
-                        className="block max-w-[22rem] text-left"
-                      >
-                        <p className="whitespace-nowrap font-semibold text-navy hover:text-primary">
-                          {item.reference}
-                        </p>
-                        <p
-                          className="mt-1 truncate text-xs text-muted"
-                          title={item.subject}
-                        >
-                          {item.subject}
-                        </p>
-                      </button>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <div className="flex items-center gap-3">
-                        <span
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                          style={{ backgroundColor: item.companyAccent }}
-                        >
-                          {item.companyInitials}
-                        </span>
-                        <Link
-                          href={`/companies/${item.companyId}`}
-                          className="font-semibold text-navy hover:text-primary"
-                        >
-                          {item.companyName}
-                        </Link>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <Pill tone={ticketTypeTone[item.type]}>{item.type}</Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <Pill tone={ticketPriorityTone[item.priority]}>
-                        {item.priority}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <Pill tone={ticketStatusTone[item.status]}>
-                        {item.status}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
-                      {item.assigneeName ?? "Unassigned"}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
-                      {item.updatedAt}
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${item.reference}`}
-                        items={[
-                          {
-                            label: "View details",
-                            onClick: () => {
-                              setDetailTarget(item);
-                              setNoteDraft("");
-                              setNoteInternal(true);
+                        },
+                      },
+                      ...(item.status === "Open"
+                        ? [
+                            {
+                              label: "Mark in progress",
+                              onClick: () => {
+                                void setTicketStatus(
+                                  item,
+                                  "In progress",
+                                ).catch((error) =>
+                                  toast.error(
+                                    "Action failed",
+                                    error instanceof Error
+                                      ? error.message
+                                      : "Please try again.",
+                                  ),
+                                );
+                              },
                             },
-                          },
-                          ...(item.status === "Open"
-                            ? [
-                                {
-                                  label: "Mark in progress",
-                                  onClick: () => {
-                                    void setTicketStatus(
-                                      item,
-                                      "In progress",
-                                    ).catch((error) =>
-                                      toast.error(
-                                        "Action failed",
-                                        error instanceof Error
-                                          ? error.message
-                                          : "Please try again.",
-                                      ),
-                                    );
-                                  },
-                                },
-                              ]
-                            : []),
-                          ...(item.status !== "Resolved" &&
-                          item.status !== "Closed"
-                            ? [
-                                {
-                                  label: "Resolve",
-                                  onClick: () => {
-                                    setConfirmTarget(item);
-                                    setConfirmAction("resolve");
-                                  },
-                                  separatorBefore: true,
-                                },
-                                {
-                                  label: "Close",
-                                  onClick: () => {
-                                    setConfirmTarget(item);
-                                    setConfirmAction("close");
-                                  },
-                                  tone: "warning" as const,
-                                },
-                              ]
-                            : []),
-                          ...(item.status === "Resolved" ||
-                          item.status === "Closed"
-                            ? [
-                                {
-                                  label: "Reopen",
-                                  onClick: () => {
-                                    setConfirmTarget(item);
-                                    setConfirmAction("reopen");
-                                  },
-                                },
-                              ]
-                            : []),
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          ]
+                        : []),
+                      ...(item.status !== "Resolved" &&
+                      item.status !== "Closed"
+                        ? [
+                            {
+                              label: "Resolve",
+                              onClick: () => {
+                                setConfirmTarget(item);
+                                setConfirmAction("resolve");
+                              },
+                              separatorBefore: true,
+                            },
+                            {
+                              label: "Close",
+                              onClick: () => {
+                                setConfirmTarget(item);
+                                setConfirmAction("close");
+                              },
+                              tone: "warning" as const,
+                            },
+                          ]
+                        : []),
+                      ...(item.status === "Resolved" ||
+                      item.status === "Closed"
+                        ? [
+                            {
+                              label: "Reopen",
+                              onClick: () => {
+                                setConfirmTarget(item);
+                                setConfirmAction("reopen");
+                              },
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
 
         <TablePagination

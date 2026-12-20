@@ -1,10 +1,11 @@
-﻿import { PagePlaceholder } from "@/components/dashboard/page-placeholder";
+﻿import { Topbar } from "@/components/dashboard/topbar";
+import { ApiManagementPage } from "@/components/api-management/api-management-page";
 
 export default function Page() {
   return (
-    <PagePlaceholder
-      breadcrumb="Integrations & Services / API Management"
-      title="API Management"
-    />
+    <>
+      <Topbar breadcrumb="Integrations & Services / API Management" />
+      <ApiManagementPage />
+    </>
   );
 }

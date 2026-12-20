@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -20,25 +21,31 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { getBusinessReport } from "@/lib/api";
 import {
   businessReportPeriodOptions,
   businessReportQuickTabs,
-  formatReportTimestamp,
-  getBusinessReportDemo,
+  cannedBusinessReports,
   type BusinessReportPeriod,
   type BusinessReportQuickTab,
   type BusinessTrendPoint,
   type CannedBusinessReport,
+  type CompanyAccountStatus,
   type CompanyBusinessSnapshot,
   type IndustrySlice,
   type VerificationMixStatus,
   type VerificationSlice,
-} from "@/lib/demo-business-reports";
-import { downloadPlatformReport } from "@/lib/api";
+} from "@/lib/business-reports";
+import { queryKeys } from "@/lib/query-keys";
+import { canExportCanned, runCannedExport } from "@/lib/report-exports";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+const EMPTY_COMPANIES: CompanyBusinessSnapshot[] = [];
 
 const verificationTone: Record<VerificationMixStatus, PillTone> = {
   Verified: "success",
@@ -47,14 +54,22 @@ const verificationTone: Record<VerificationMixStatus, PillTone> = {
   Unverified: "muted",
 };
 
-const accountStatusTone: Record<
-  CompanyBusinessSnapshot["accountStatus"],
-  PillTone
-> = {
+const accountStatusTone: Record<CompanyAccountStatus, PillTone> = {
   Active: "success",
   Trial: "info",
+  Pending: "warning",
   Suspended: "danger",
+  Inactive: "muted",
+  Draft: "muted",
 };
+
+function ChartEmpty({ message }: { message: string }) {
+  return (
+    <div className="flex h-[240px] items-center justify-center rounded-xl bg-surface text-sm text-muted">
+      {message}
+    </div>
+  );
+}
 
 function GrowthTooltip({
   active,
@@ -102,6 +117,7 @@ function GrowthChart({ data }: { data: BusinessTrendPoint[] }) {
             tick={{ fill: "#59697F", fontSize: 12 }}
           />
           <YAxis
+            allowDecimals={false}
             tickLine={false}
             axisLine={false}
             tick={{ fill: "#59697F", fontSize: 12 }}
@@ -140,6 +156,7 @@ function IndustryChart({ data }: { data: IndustrySlice[] }) {
             tick={{ fill: "#59697F", fontSize: 12 }}
           />
           <YAxis
+            allowDecimals={false}
             tickLine={false}
             axisLine={false}
             tick={{ fill: "#59697F", fontSize: 12 }}
@@ -197,11 +214,19 @@ export function BusinessReportsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
 
-  const demo = useMemo(() => getBusinessReportDemo(period), [period]);
+  const reportQuery = useQuery({
+    queryKey: queryKeys.reports.business(period),
+    queryFn: () => getBusinessReport(period),
+  });
+  useQueryErrorToast(reportQuery.error, "Could not load the business report");
+  const report = reportQuery.data;
+  const companies = report?.companies ?? EMPTY_COMPANIES;
+  const kpi = (value: number | undefined) =>
+    reportQuery.isPending ? "—" : (value ?? 0);
 
   const filteredCompanies = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return demo.companies.filter((item) => {
+    return companies.filter((item) => {
       if (verification !== "all" && item.verification !== verification) {
         return false;
       }
@@ -213,10 +238,10 @@ export function BusinessReportsPage() {
       return (
         item.name.toLowerCase().includes(q) ||
         item.industry.toLowerCase().includes(q) ||
-        item.plan.toLowerCase().includes(q)
+        (item.plan ?? "").toLowerCase().includes(q)
       );
     });
-  }, [demo.companies, search, verification, quickTab]);
+  }, [companies, search, verification, quickTab]);
 
   const hasActiveFilters =
     Boolean(search.trim()) || verification !== "all" || quickTab !== "all";
@@ -229,15 +254,17 @@ export function BusinessReportsPage() {
   }, [filteredCompanies, currentPage, pageSize]);
 
   const canned = useMemo(() => {
-    if (quickTab === "all") return demo.canned;
+    if (quickTab === "all") return cannedBusinessReports;
     const map: Record<Exclude<BusinessReportQuickTab, "all">, CannedBusinessReport["category"]> =
       {
         growth: "Growth",
         verification: "Verification",
         workforce: "Workforce",
       };
-    return demo.canned.filter((item) => item.category === map[quickTab]);
-  }, [demo.canned, quickTab]);
+    return cannedBusinessReports.filter(
+      (item) => item.category === map[quickTab],
+    );
+  }, [quickTab]);
 
   function clearFilters() {
     setSearch("");
@@ -251,7 +278,7 @@ export function BusinessReportsPage() {
     format: "CSV" | "PDF",
   ) {
     try {
-      await downloadPlatformReport("companies", format.toLowerCase() as "csv" | "pdf");
+      await runCannedExport(report.id, format);
       toast.success(`${format} report downloaded`, report.name);
     } catch (error) {
       toast.error(
@@ -289,23 +316,27 @@ export function BusinessReportsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Companies"
-          value={demo.kpis.companies}
-          hint={`+${demo.kpis.newThisPeriod} in period`}
+          value={kpi(report?.kpis.companies)}
+          hint={report ? `+${report.kpis.newThisPeriod} in period` : undefined}
           tone="success"
         />
         <StatCard
           label="Verified"
-          value={demo.kpis.verified}
-          hint={`${demo.kpis.pendingVerification} pending review`}
+          value={kpi(report?.kpis.verified)}
+          hint={
+            report
+              ? `${report.kpis.pendingVerification} pending review`
+              : undefined
+          }
         />
         <StatCard
           label="Active tenants"
-          value={demo.kpis.activeCompanies}
-          hint="Not suspended or draft"
+          value={kpi(report?.kpis.activeCompanies)}
+          hint="Account status active"
         />
         <StatCard
           label="Employees"
-          value={demo.kpis.employees}
+          value={kpi(report?.kpis.employees)}
           hint="Workforce records across companies"
           tone="info"
         />
@@ -313,15 +344,30 @@ export function BusinessReportsPage() {
 
       <div className="grid gap-4 xl:grid-cols-5">
         <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:col-span-3">
-          <h2 className="text-base font-semibold text-navy">
-            Companies and workforce
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Cumulative tenant count and employee records for the selected
-            period.
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-navy">
+                Companies and workforce
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Cumulative tenant count and employee records for the selected
+                period.
+              </p>
+            </div>
+            <div className="w-full shrink-0 sm:w-44">
+              <CustomSelect
+                value={period}
+                onChange={(value) => {
+                  setPeriod(value as BusinessReportPeriod);
+                  setPage(1);
+                }}
+                options={businessReportPeriodOptions}
+                placement="bottom"
+              />
+            </div>
+          </div>
           <div className="mt-4">
-            <GrowthChart key={period} data={demo.trend} />
+            <GrowthChart key={period} data={report?.trend ?? []} />
           </div>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
             <span className="inline-flex items-center gap-2">
@@ -340,9 +386,17 @@ export function BusinessReportsPage() {
           <p className="mt-1 text-sm text-muted">
             Current KYB status across the company catalog.
           </p>
-          <VerificationChart data={demo.verification} />
+          {report && report.verification.length > 0 ? (
+            <VerificationChart data={report.verification} />
+          ) : (
+            <ChartEmpty
+              message={
+                reportQuery.isPending ? "Loading…" : "No companies yet."
+              }
+            />
+          )}
           <ul className="mt-2 space-y-1.5 text-sm">
-            {demo.verification.map((slice) => (
+            {(report?.verification ?? []).map((slice) => (
               <li
                 key={slice.status}
                 className="flex items-center justify-between gap-2"
@@ -367,7 +421,15 @@ export function BusinessReportsPage() {
           Companies grouped by business category.
         </p>
         <div className="mt-4">
-          <IndustryChart data={demo.industries} />
+          {report && report.industries.length > 0 ? (
+            <IndustryChart data={report.industries} />
+          ) : (
+            <ChartEmpty
+              message={
+                reportQuery.isPending ? "Loading…" : "No companies yet."
+              }
+            />
+          )}
         </div>
       </article>
 
@@ -446,73 +508,85 @@ export function BusinessReportsPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-surface text-xs font-semibold tracking-wide text-muted uppercase">
-              <tr>
-                <th className="px-5 py-3">Company</th>
-                <th className="px-5 py-3">Industry</th>
-                <th className="px-5 py-3">Plan</th>
-                <th className="px-5 py-3">Employees</th>
-                <th className="px-5 py-3">Clients</th>
-                <th className="px-5 py-3">Verification</th>
-                <th className="px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paged.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-5 py-16 text-center text-sm text-muted"
+        <DataTable
+          caption="Companies"
+          rows={paged}
+          rowKey={(item) => item.id}
+          emptyMessage={
+            reportQuery.isPending
+              ? "Loading companies…"
+              : companies.length === 0
+                ? "No companies yet."
+                : "No companies match these filters."
+          }
+          columns={[
+            {
+              id: "company",
+              header: "Company",
+              cell: (item) => (
+                <Link
+                  href={`/companies/${item.id}`}
+                  className="flex items-center gap-3 hover:opacity-90"
+                >
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                    style={{ backgroundColor: item.accent }}
                   >
-                    No companies match these filters.
-                  </td>
-                </tr>
-              ) : (
-                paged.map((item) => (
-                  <tr key={item.id} className="border-t border-border">
-                    <td className="px-5 py-4">
-                      <Link
-                        href={`/companies/${item.id}`}
-                        className="flex items-center gap-3 hover:opacity-90"
-                      >
-                        <span
-                          className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
-                          style={{ backgroundColor: item.accent }}
-                        >
-                          {item.initials}
-                        </span>
-                        <div>
-                          <p className="font-semibold text-navy">{item.name}</p>
-                          <p className="text-xs text-muted">
-                            Joined {item.joinedAt}
-                          </p>
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="px-5 py-4 text-navy">{item.industry}</td>
-                    <td className="px-5 py-4 text-navy">{item.plan}</td>
-                    <td className="px-5 py-4 font-semibold text-navy">
-                      {item.employees.toLocaleString()}
-                    </td>
-                    <td className="px-5 py-4 text-navy">{item.clients}</td>
-                    <td className="px-5 py-4">
-                      <Pill tone={verificationTone[item.verification]}>
-                        {item.verification}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4">
-                      <Pill tone={accountStatusTone[item.accountStatus]}>
-                        {item.accountStatus}
-                      </Pill>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    {item.initials}
+                  </span>
+                  <div>
+                    <p className="font-semibold text-navy">{item.name}</p>
+                    <p className="text-xs text-muted">
+                      Joined {item.joinedAt.slice(0, 10)}
+                    </p>
+                  </div>
+                </Link>
+              ),
+            },
+            {
+              id: "industry",
+              header: "Industry",
+              className: "text-navy",
+              cell: (item) => item.industry,
+            },
+            {
+              id: "plan",
+              header: "Plan",
+              className: "text-navy",
+              cell: (item) => item.plan ?? "—",
+            },
+            {
+              id: "employees",
+              header: "Employees",
+              className: "font-semibold text-navy",
+              cell: (item) => item.employees.toLocaleString(),
+            },
+            {
+              id: "clients",
+              header: "Clients",
+              className: "text-navy",
+              cell: (item) => item.clients,
+            },
+            {
+              id: "verification",
+              header: "Verification",
+              cell: (item) => (
+                <Pill tone={verificationTone[item.verification]}>
+                  {item.verification}
+                </Pill>
+              ),
+            },
+            {
+              id: "status",
+              header: "Status",
+              cell: (item) => (
+                <Pill tone={accountStatusTone[item.accountStatus]}>
+                  {item.accountStatus}
+                </Pill>
+              ),
+            },
+          ]}
+        />
 
         {paged.length > 0 ? (
           <TablePagination
@@ -533,8 +607,8 @@ export function BusinessReportsPage() {
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-navy">Canned reports</h2>
           <p className="mt-1 text-sm text-muted">
-            Generate CSV or PDF extracts. Demo only until the reports API is
-            wired.
+            Generate CSV or PDF extracts. Reports without a live export are
+            disabled until they are built.
           </p>
         </div>
         <ul className="divide-y divide-border">
@@ -546,16 +620,14 @@ export function BusinessReportsPage() {
               <div className="min-w-0">
                 <p className="font-semibold text-navy">{report.name}</p>
                 <p className="mt-0.5 text-sm text-muted">{report.description}</p>
-                <p className="mt-1 text-xs text-muted">
-                  Last generated {formatReportTimestamp(report.lastGeneratedAt)}
-                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {report.formats.includes("CSV") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "CSV")}
                     onClick={() => generateReport(report, "CSV")}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileSpreadsheet
                       className="h-4 w-4"
@@ -567,8 +639,9 @@ export function BusinessReportsPage() {
                 {report.formats.includes("PDF") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "PDF")}
                     onClick={() => generateReport(report, "PDF")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileText
                       className="h-4 w-4"

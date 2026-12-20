@@ -1,10 +1,11 @@
-﻿import { PagePlaceholder } from "@/components/dashboard/page-placeholder";
+﻿import { Topbar } from "@/components/dashboard/topbar";
+import { HelpPage } from "@/components/help/help-page";
 
 export default function Page() {
   return (
-    <PagePlaceholder
-      breadcrumb="Help / Documentation"
-      title="Help & Documentation"
-    />
+    <>
+      <Topbar breadcrumb="Help Center" />
+      <HelpPage />
+    </>
   );
 }

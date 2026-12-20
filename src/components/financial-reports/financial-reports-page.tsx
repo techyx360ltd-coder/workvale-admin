@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -20,15 +21,16 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { getFinancialReport } from "@/lib/api";
 import {
+  cannedFinancialReports,
   financialReportPeriodOptions,
   financialReportQuickTabs,
   formatMoney,
-  formatReportTimestamp,
-  getFinancialReportDemo,
   type AgingSlice,
   type CannedFinancialReport,
   type FinancialReportPeriod,
@@ -37,9 +39,21 @@ import {
   type InvoiceAgingStatus,
   type OutstandingInvoiceRow,
   type PlanRevenueSlice,
-} from "@/lib/demo-financial-reports";
-import { downloadPlatformReport } from "@/lib/api";
+} from "@/lib/financial-reports";
+import { queryKeys } from "@/lib/query-keys";
+import { canExportCanned, runCannedExport } from "@/lib/report-exports";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+const EMPTY_INVOICES: OutstandingInvoiceRow[] = [];
+
+function ChartEmpty({ message }: { message: string }) {
+  return (
+    <div className="flex h-[240px] items-center justify-center rounded-xl bg-surface text-sm text-muted">
+      {message}
+    </div>
+  );
+}
 
 const invoiceStatusTone: Record<OutstandingInvoiceRow["status"], PillTone> = {
   Open: "info",
@@ -192,22 +206,30 @@ export function FinancialReportsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
 
-  const demo = useMemo(() => getFinancialReportDemo(period), [period]);
+  const reportQuery = useQuery({
+    queryKey: queryKeys.reports.financial(period),
+    queryFn: () => getFinancialReport(period),
+  });
+  useQueryErrorToast(reportQuery.error, "Could not load the financial report");
+  const report = reportQuery.data;
+  const invoices = report?.invoices ?? EMPTY_INVOICES;
+  const money = (value: number | undefined) =>
+    reportQuery.isPending ? "—" : formatMoney(value ?? 0);
 
   const tableInvoices = useMemo(() => {
     if (quickTab === "collected" || quickTab === "refunds") return [];
     const q = search.trim().toLowerCase();
-    return demo.invoices.filter((item) => {
+    return invoices.filter((item) => {
       if (aging !== "all" && item.aging !== aging) return false;
       if (quickTab === "outstanding" && item.status === "Open") return false;
       if (!q) return true;
       return (
         item.companyName.toLowerCase().includes(q) ||
         item.invoiceNumber.toLowerCase().includes(q) ||
-        item.plan.toLowerCase().includes(q)
+        (item.plan ?? "").toLowerCase().includes(q)
       );
     });
-  }, [demo.invoices, search, aging, quickTab]);
+  }, [invoices, search, aging, quickTab]);
 
   const hasActiveFilters =
     Boolean(search.trim()) || aging !== "all" || quickTab !== "all";
@@ -220,7 +242,7 @@ export function FinancialReportsPage() {
   }, [tableInvoices, currentPage, pageSize]);
 
   const canned = useMemo(() => {
-    if (quickTab === "all") return demo.canned;
+    if (quickTab === "all") return cannedFinancialReports;
     const map: Record<
       Exclude<FinancialReportQuickTab, "all">,
       CannedFinancialReport["category"]
@@ -229,8 +251,10 @@ export function FinancialReportsPage() {
       outstanding: "Outstanding",
       refunds: "Refunds",
     };
-    return demo.canned.filter((item) => item.category === map[quickTab]);
-  }, [demo.canned, quickTab]);
+    return cannedFinancialReports.filter(
+      (item) => item.category === map[quickTab],
+    );
+  }, [quickTab]);
 
   function clearFilters() {
     setSearch("");
@@ -241,10 +265,7 @@ export function FinancialReportsPage() {
 
   async function generateReport(report: CannedFinancialReport, format: "CSV" | "PDF") {
     try {
-      const target = report.name.toLowerCase().includes("payment")
-        ? "payments"
-        : "financial";
-      await downloadPlatformReport(target, format.toLowerCase() as "csv" | "pdf");
+      await runCannedExport(report.id, format);
       toast.success(`${format} report downloaded`, report.name);
     } catch (error) {
       toast.error(
@@ -282,38 +303,58 @@ export function FinancialReportsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="MRR"
-          value={formatMoney(demo.kpis.mrr)}
-          hint={`${formatMoney(demo.kpis.arr)} ARR`}
+          value={money(report?.kpis.mrr)}
+          hint={report ? `${formatMoney(report.kpis.arr)} ARR` : undefined}
           tone="success"
         />
         <StatCard
           label="Collected"
-          value={formatMoney(demo.kpis.collected)}
+          value={money(report?.kpis.collected)}
           hint="Settled in period"
         />
         <StatCard
           label="Outstanding"
-          value={formatMoney(demo.kpis.outstanding)}
-          hint={`${demo.kpis.pastDueInvoices} past-due invoices`}
+          value={money(report?.kpis.outstanding)}
+          hint={
+            report
+              ? `${report.kpis.pastDueInvoices} past-due invoice${report.kpis.pastDueInvoices === 1 ? "" : "s"}`
+              : undefined
+          }
           tone="warning"
         />
         <StatCard
           label="Refunds"
-          value={formatMoney(demo.kpis.refunds)}
+          value={money(report?.kpis.refunds)}
           hint="Issued in period"
         />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-5">
         <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:col-span-3">
-          <h2 className="text-base font-semibold text-navy">
-            Collections vs outstanding
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Cash collected against open invoice balance for the selected period.
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-navy">
+                Collections vs outstanding
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Cash collected against open invoice balance for the selected
+                period.
+              </p>
+            </div>
+            <div className="w-full shrink-0 sm:w-44">
+              <CustomSelect
+                value={period}
+                onChange={(value) => {
+                  setPeriod(value as FinancialReportPeriod);
+                  setPage(1);
+                }}
+                options={financialReportPeriodOptions}
+                placement="bottom"
+              />
+            </div>
+          </div>
           <div className="mt-4">
-            <CollectionsChart key={period} data={demo.trend} />
+            <CollectionsChart key={period} data={report?.trend ?? []} />
           </div>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
             <span className="inline-flex items-center gap-2">
@@ -332,9 +373,19 @@ export function FinancialReportsPage() {
           <p className="mt-1 text-sm text-muted">
             Recurring revenue mix across subscription plans.
           </p>
-          <PlanChart data={demo.plans} />
+          {report && report.plans.some((slice) => slice.mrr > 0) ? (
+            <PlanChart data={report.plans} />
+          ) : (
+            <ChartEmpty
+              message={
+                reportQuery.isPending
+                  ? "Loading…"
+                  : "No active subscriptions with an amount yet."
+              }
+            />
+          )}
           <ul className="mt-2 space-y-1.5 text-sm">
-            {demo.plans.map((slice) => (
+            {(report?.plans ?? []).map((slice) => (
               <li
                 key={slice.plan}
                 className="flex items-center justify-between gap-2"
@@ -361,7 +412,7 @@ export function FinancialReportsPage() {
           Open invoice amounts by days past due.
         </p>
         <div className="mt-4">
-          <AgingChart data={demo.aging} />
+          <AgingChart data={report?.aging ?? []} />
         </div>
       </article>
 
@@ -440,77 +491,87 @@ export function FinancialReportsPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-surface text-xs font-semibold tracking-wide text-muted uppercase">
-              <tr>
-                <th className="px-5 py-3">Invoice</th>
-                <th className="px-5 py-3">Company</th>
-                <th className="px-5 py-3">Plan</th>
-                <th className="px-5 py-3">Amount</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Ageing</th>
-                <th className="px-5 py-3">Due</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paged.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-5 py-16 text-center text-sm text-muted"
+        <DataTable
+          caption="Invoices"
+          rows={paged}
+          rowKey={(item) => item.id}
+          emptyMessage={
+            quickTab === "collected" || quickTab === "refunds"
+              ? "Use canned reports below to export collected or refund ledgers."
+              : reportQuery.isPending
+                ? "Loading invoices…"
+                : invoices.length === 0
+                  ? "No outstanding invoices."
+                  : "No invoices match these filters."
+          }
+          columns={[
+            {
+              id: "invoice",
+              header: "Invoice",
+              cell: (item) => (
+                <Link
+                  href="/platform-invoices"
+                  className="font-semibold whitespace-nowrap text-navy hover:text-primary"
+                >
+                  {item.invoiceNumber}
+                </Link>
+              ),
+            },
+            {
+              id: "company",
+              header: "Company",
+              cell: (item) => (
+                <Link
+                  href={`/companies/${item.companyId}`}
+                  className="flex items-center gap-3 hover:opacity-90"
+                >
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                    style={{ backgroundColor: item.accent }}
                   >
-                    {quickTab === "collected" || quickTab === "refunds"
-                      ? "Use canned reports below to export collected or refund ledgers."
-                      : "No invoices match these filters."}
-                  </td>
-                </tr>
-              ) : (
-                paged.map((item) => (
-                  <tr key={item.id} className="border-t border-border">
-                    <td className="px-5 py-4">
-                      <Link
-                        href="/platform-invoices"
-                        className="font-semibold whitespace-nowrap text-navy hover:text-primary"
-                      >
-                        {item.invoiceNumber}
-                      </Link>
-                    </td>
-                    <td className="px-5 py-4">
-                      <Link
-                        href={`/companies/${item.companyId}`}
-                        className="flex items-center gap-3 hover:opacity-90"
-                      >
-                        <span
-                          className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
-                          style={{ backgroundColor: item.accent }}
-                        >
-                          {item.initials}
-                        </span>
-                        <span className="font-semibold text-navy">
-                          {item.companyName}
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="px-5 py-4 text-navy">{item.plan}</td>
-                    <td className="px-5 py-4 font-semibold whitespace-nowrap text-navy">
-                      {formatMoney(item.amount)}
-                    </td>
-                    <td className="px-5 py-4">
-                      <Pill tone={invoiceStatusTone[item.status]}>
-                        {item.status}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4 text-navy">{item.aging}</td>
-                    <td className="px-5 py-4 whitespace-nowrap text-navy">
-                      {item.dueAt}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    {item.initials}
+                  </span>
+                  <span className="font-semibold text-navy">
+                    {item.companyName}
+                  </span>
+                </Link>
+              ),
+            },
+            {
+              id: "plan",
+              header: "Plan",
+              className: "text-navy",
+              cell: (item) => item.plan ?? "—",
+            },
+            {
+              id: "amount",
+              header: "Amount",
+              className: "font-semibold whitespace-nowrap text-navy",
+              cell: (item) => formatMoney(item.amount),
+            },
+            {
+              id: "status",
+              header: "Status",
+              cell: (item) => (
+                <Pill tone={invoiceStatusTone[item.status]}>
+                  {item.status}
+                </Pill>
+              ),
+            },
+            {
+              id: "ageing",
+              header: "Ageing",
+              className: "text-navy",
+              cell: (item) => item.aging,
+            },
+            {
+              id: "due",
+              header: "Due",
+              className: "whitespace-nowrap text-navy",
+              cell: (item) => item.dueAt,
+            },
+          ]}
+        />
 
         {paged.length > 0 ? (
           <TablePagination
@@ -531,8 +592,8 @@ export function FinancialReportsPage() {
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold text-navy">Canned reports</h2>
           <p className="mt-1 text-sm text-muted">
-            Generate CSV or PDF extracts. Demo only until the reports API is
-            wired.
+            Generate CSV or PDF extracts. Reports without a live export are
+            disabled until they are built.
           </p>
         </div>
         <ul className="divide-y divide-border">
@@ -544,16 +605,14 @@ export function FinancialReportsPage() {
               <div className="min-w-0">
                 <p className="font-semibold text-navy">{report.name}</p>
                 <p className="mt-0.5 text-sm text-muted">{report.description}</p>
-                <p className="mt-1 text-xs text-muted">
-                  Last generated {formatReportTimestamp(report.lastGeneratedAt)}
-                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {report.formats.includes("CSV") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "CSV")}
                     onClick={() => generateReport(report, "CSV")}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileSpreadsheet
                       className="h-4 w-4"
@@ -565,8 +624,9 @@ export function FinancialReportsPage() {
                 {report.formats.includes("PDF") ? (
                   <button
                     type="button"
+                    disabled={!canExportCanned(report.id, "PDF")}
                     onClick={() => generateReport(report, "PDF")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FileText
                       className="h-4 w-4"

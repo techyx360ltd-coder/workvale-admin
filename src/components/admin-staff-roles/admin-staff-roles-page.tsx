@@ -2,11 +2,13 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useSearchParamState } from "@/lib/use-search-param-state";
 import {
   FieldInput,
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
@@ -98,7 +100,7 @@ export function AdminStaffRolesPage() {
   const [permissionGroups, setPermissionGroups] = useState(
     fallbackPermissionGroups,
   );
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSearchParamState();
   const [staffStatus, setStaffStatus] = useState<PlatformStaffStatus | "all">(
     "all",
   );
@@ -655,117 +657,125 @@ export function AdminStaffRolesPage() {
                 No staff match these filters.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">Staff</th>
-                      <th className="px-5 py-3 font-semibold">Role</th>
-                      <th className="px-5 py-3 font-semibold">Status</th>
-                      <th className="px-5 py-3 font-semibold">Invited</th>
-                      <th className="px-5 py-3 font-semibold">Last active</th>
-                      <th className="px-5 py-3 font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(paged as PlatformStaffRecord[]).map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-b border-border last:border-b-0"
-                      >
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                              style={{ backgroundColor: item.accent }}
-                            >
-                              {item.initials}
-                            </span>
-                            <div>
-                              <p className="font-semibold text-navy">
-                                {staffDisplayName(item)}
-                              </p>
-                              <p className="text-xs text-muted">{item.email}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap text-muted">
-                          {item.roleName}
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <Pill tone={staffStatusTone[item.status]}>
-                            {item.status}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap text-muted">
-                          {item.invitedAt}
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap text-muted">
-                          {item.lastActive}
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${staffDisplayName(item)}`}
-                            items={[
-                              {
-                                label: "Change role",
-                                onClick: () => {
-                                  setChangeRoleTarget(item);
-                                  setChangeRoleId(item.roleId);
+              <DataTable
+                caption="Platform staff"
+                rows={paged as PlatformStaffRecord[]}
+                rowKey={(item) => item.id}
+                columns={[
+                  {
+                    id: "staff",
+                    header: "Staff",
+                    className: "whitespace-nowrap",
+                    cell: (item) => (
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                          style={{ backgroundColor: item.accent }}
+                        >
+                          {item.initials}
+                        </span>
+                        <div>
+                          <p className="font-semibold text-navy">
+                            {staffDisplayName(item)}
+                          </p>
+                          <p className="text-xs text-muted">{item.email}</p>
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    id: "role",
+                    header: "Role",
+                    className: "whitespace-nowrap text-muted",
+                    cell: (item) => item.roleName,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    className: "whitespace-nowrap",
+                    cell: (item) => (
+                      <Pill tone={staffStatusTone[item.status]}>
+                        {item.status}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "invited",
+                    header: "Invited",
+                    className: "whitespace-nowrap text-muted",
+                    cell: (item) => item.invitedAt,
+                  },
+                  {
+                    id: "lastActive",
+                    header: "Last active",
+                    className: "whitespace-nowrap text-muted",
+                    cell: (item) => item.lastActive,
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    className: "whitespace-nowrap",
+                    cell: (item) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${staffDisplayName(item)}`}
+                        items={[
+                          {
+                            label: "Change role",
+                            onClick: () => {
+                              setChangeRoleTarget(item);
+                              setChangeRoleId(item.roleId);
+                            },
+                          },
+                          ...(item.status === "Invited"
+                            ? [
+                                {
+                                  label: "Resend invite",
+                                  onClick: () => {
+                                    setStaffConfirmTarget(item);
+                                    setStaffConfirmAction("resend");
+                                  },
                                 },
-                              },
-                              ...(item.status === "Invited"
-                                ? [
-                                    {
-                                      label: "Resend invite",
-                                      onClick: () => {
-                                        setStaffConfirmTarget(item);
-                                        setStaffConfirmAction("resend");
-                                      },
-                                    },
-                                  ]
-                                : []),
-                              ...(item.status === "Active"
-                                ? [
-                                    {
-                                      label: "Suspend",
-                                      onClick: () => {
-                                        setStaffConfirmTarget(item);
-                                        setStaffConfirmAction("suspend");
-                                      },
-                                      tone: "warning" as const,
-                                      separatorBefore: true,
-                                    },
-                                  ]
-                                : []),
-                              ...(item.status === "Suspended"
-                                ? [
-                                    {
-                                      label: "Activate",
-                                      onClick: () => {
-                                        setStaffConfirmTarget(item);
-                                        setStaffConfirmAction("activate");
-                                      },
-                                    },
-                                  ]
-                                : []),
-                              {
-                                label: "Remove",
-                                onClick: () => {
-                                  setStaffConfirmTarget(item);
-                                  setStaffConfirmAction("remove");
+                              ]
+                            : []),
+                          ...(item.status === "Active"
+                            ? [
+                                {
+                                  label: "Suspend",
+                                  onClick: () => {
+                                    setStaffConfirmTarget(item);
+                                    setStaffConfirmAction("suspend");
+                                  },
+                                  tone: "warning" as const,
+                                  separatorBefore: true,
                                 },
-                                tone: "danger" as const,
-                                separatorBefore: true,
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                              ]
+                            : []),
+                          ...(item.status === "Suspended"
+                            ? [
+                                {
+                                  label: "Activate",
+                                  onClick: () => {
+                                    setStaffConfirmTarget(item);
+                                    setStaffConfirmAction("activate");
+                                  },
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Remove",
+                            onClick: () => {
+                              setStaffConfirmTarget(item);
+                              setStaffConfirmAction("remove");
+                            },
+                            tone: "danger" as const,
+                            separatorBefore: true,
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
             )}
           </>
         ) : (
@@ -776,110 +786,116 @@ export function AdminStaffRolesPage() {
                   No roles match these filters.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-sm">
-                    <thead className="border-b border-border bg-surface/70 text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-semibold">Role</th>
-                        <th className="px-5 py-3 font-semibold">Kind</th>
-                        <th className="px-5 py-3 font-semibold">Status</th>
-                        <th className="px-5 py-3 font-semibold">Members</th>
-                        <th className="px-5 py-3 font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(paged as PlatformRoleRecord[]).map((role) => (
-                        <tr
-                          key={role.id}
-                          className={`border-b border-border last:border-b-0 ${
-                            selectedRoleId === role.id ? "bg-surface/50" : ""
-                          }`}
+                <DataTable
+                  caption="Platform roles"
+                  rows={paged as PlatformRoleRecord[]}
+                  rowKey={(role) => role.id}
+                  rowClassName={(role) =>
+                    selectedRoleId === role.id ? "bg-surface/50" : ""
+                  }
+                  columns={[
+                    {
+                      id: "role",
+                      header: "Role",
+                      cell: (role) => (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRoleId(role.id)}
+                          className="text-left"
                         >
-                          <td className="px-5 py-4">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedRoleId(role.id)}
-                              className="text-left"
-                            >
-                              <p className="font-semibold text-navy hover:text-primary">
-                                {role.name}
-                              </p>
-                              <p className="mt-1 max-w-xs text-xs text-muted line-clamp-2">
-                                {role.description}
-                              </p>
-                            </button>
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <Pill tone={roleKindTone[role.kind]}>
-                              {role.kind}
-                            </Pill>
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <Pill tone={roleStatusTone[role.status]}>
-                              {role.status}
-                            </Pill>
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap text-muted">
-                            {role.memberCount}
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <RowActionsMenu
-                              aria-label={`Actions for ${role.name}`}
-                              items={[
-                                {
-                                  label: "View permissions",
-                                  onClick: () => setSelectedRoleId(role.id),
-                                },
-                                ...(role.kind === "Custom"
-                                  ? [
-                                      {
-                                        label: "Edit role",
-                                        onClick: () => openEditRole(role),
-                                      },
-                                    ]
-                                  : []),
-                                ...(role.status === "Active"
-                                  ? [
-                                      {
-                                        label: "Deactivate",
-                                        onClick: () => {
-                                          setRoleConfirmTarget(role);
-                                          setRoleConfirmAction("deactivate");
-                                        },
-                                        tone: "warning" as const,
-                                        separatorBefore: true,
-                                      },
-                                    ]
-                                  : [
-                                      {
-                                        label: "Activate",
-                                        onClick: () => {
-                                          setRoleConfirmTarget(role);
-                                          setRoleConfirmAction("activate");
-                                        },
-                                      },
-                                    ]),
-                                ...(role.kind === "Custom"
-                                  ? [
-                                      {
-                                        label: "Delete",
-                                        onClick: () => {
-                                          setRoleConfirmTarget(role);
-                                          setRoleConfirmAction("delete");
-                                        },
-                                        tone: "danger" as const,
-                                        separatorBefore: true,
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          <p className="font-semibold text-navy hover:text-primary">
+                            {role.name}
+                          </p>
+                          <p className="mt-1 max-w-xs text-xs text-muted line-clamp-2">
+                            {role.description}
+                          </p>
+                        </button>
+                      ),
+                    },
+                    {
+                      id: "kind",
+                      header: "Kind",
+                      className: "whitespace-nowrap",
+                      cell: (role) => (
+                        <Pill tone={roleKindTone[role.kind]}>{role.kind}</Pill>
+                      ),
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      className: "whitespace-nowrap",
+                      cell: (role) => (
+                        <Pill tone={roleStatusTone[role.status]}>
+                          {role.status}
+                        </Pill>
+                      ),
+                    },
+                    {
+                      id: "members",
+                      header: "Members",
+                      className: "whitespace-nowrap text-muted",
+                      cell: (role) => role.memberCount,
+                    },
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      className: "whitespace-nowrap",
+                      cell: (role) => (
+                        <RowActionsMenu
+                          aria-label={`Actions for ${role.name}`}
+                          items={[
+                            {
+                              label: "View permissions",
+                              onClick: () => setSelectedRoleId(role.id),
+                            },
+                            ...(role.kind === "Custom"
+                              ? [
+                                  {
+                                    label: "Edit role",
+                                    onClick: () => openEditRole(role),
+                                  },
+                                ]
+                              : []),
+                            ...(role.status === "Active"
+                              ? [
+                                  {
+                                    label: "Deactivate",
+                                    onClick: () => {
+                                      setRoleConfirmTarget(role);
+                                      setRoleConfirmAction("deactivate");
+                                    },
+                                    tone: "warning" as const,
+                                    separatorBefore: true,
+                                  },
+                                ]
+                              : [
+                                  {
+                                    label: "Activate",
+                                    onClick: () => {
+                                      setRoleConfirmTarget(role);
+                                      setRoleConfirmAction("activate");
+                                    },
+                                  },
+                                ]),
+                            ...(role.kind === "Custom"
+                              ? [
+                                  {
+                                    label: "Delete",
+                                    onClick: () => {
+                                      setRoleConfirmTarget(role);
+                                      setRoleConfirmAction("delete");
+                                    },
+                                    tone: "danger" as const,
+                                    separatorBefore: true,
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
+                      ),
+                    },
+                  ]}
+                />
               )}
             </div>
 

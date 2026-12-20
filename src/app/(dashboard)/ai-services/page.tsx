@@ -1,10 +1,11 @@
-﻿import { PagePlaceholder } from "@/components/dashboard/page-placeholder";
+﻿import { Topbar } from "@/components/dashboard/topbar";
+import { AiServicesPage } from "@/components/ai-services/ai-services-page";
 
 export default function Page() {
   return (
-    <PagePlaceholder
-      breadcrumb="Integrations & Services / AI Services & Usage"
-      title="AI Services & Usage"
-    />
+    <>
+      <Topbar breadcrumb="Integrations & Services / AI Services" />
+      <AiServicesPage />
+    </>
   );
 }

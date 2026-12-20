@@ -1,32 +1,98 @@
 "use client";
 
-import { FormEvent, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FieldInput,
   FieldLabel,
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
+import { ConfirmDialog } from "@/components/ui/modal";
 import { StatCard } from "@/components/ui/stat-card";
 import {
+  getPlatformSecuritySettings,
+  listPlatformSessions,
+  revokePlatformSession,
+  updatePlatformSecuritySettings,
+  type ApiPlatformSession,
+} from "@/lib/api";
+import {
   defaultSecuritySettings,
-  demoActiveSessions,
   securityAccessNavGroups,
   ssoProviderOptions,
-  type ActiveSessionRow,
   type SecuritySectionId,
   type SecuritySettingsState,
 } from "@/lib/demo-security-access";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+const EMPTY_SESSIONS: ApiPlatformSession[] = [];
 
 export function SecurityAccessPage() {
+  const queryClient = useQueryClient();
   const [section, setSection] = useState<SecuritySectionId>("mfa");
   const [settings, setSettings] = useState<SecuritySettingsState>(
     defaultSecuritySettings,
   );
-  const [sessions, setSessions] = useState<ActiveSessionRow[]>(demoActiveSessions);
-  const [saving, setSaving] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<ApiPlatformSession | null>(
+    null,
+  );
+
+  const policyQuery = useQuery({
+    queryKey: ["platform", "security-settings"] as const,
+    queryFn: () => getPlatformSecuritySettings<SecuritySettingsState>(),
+  });
+  useQueryErrorToast(
+    policyQuery.error,
+    "Could not load platform security settings",
+  );
+
+  useEffect(() => {
+    if (policyQuery.data) {
+      setSettings(policyQuery.data);
+    }
+  }, [policyQuery.data]);
+
+  const saveMutation = useMutation({
+    mutationFn: (payload: SecuritySettingsState) =>
+      updatePlatformSecuritySettings<SecuritySettingsState>(payload),
+    onSuccess: (updated) => {
+      setSettings(updated);
+      queryClient.setQueryData(["platform", "security-settings"], updated);
+      toast.success("Security settings saved", "Platform policy updated.");
+    },
+    onError: (err) => {
+      toast.error(
+        "Could not save security settings",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+    },
+  });
+
+  const sessionsQuery = useQuery({
+    queryKey: ["platform", "sessions"] as const,
+    queryFn: () => listPlatformSessions(),
+  });
+  useQueryErrorToast(sessionsQuery.error, "Could not load active sessions");
+  const sessions = sessionsQuery.data?.items ?? EMPTY_SESSIONS;
+
+  const revokeMutation = useMutation({
+    mutationFn: (sessionId: string) => revokePlatformSession(sessionId),
+    onSuccess: (_data, _sessionId) => {
+      toast.success("Session revoked", revokeTarget?.email ?? "");
+      setRevokeTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["platform", "sessions"] });
+    },
+    onError: (err) => {
+      toast.error(
+        "Could not revoke session",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+    },
+  });
 
   function patch(partial: Partial<SecuritySettingsState>) {
     setSettings((prev) => ({ ...prev, ...partial }));
@@ -39,23 +105,15 @@ export function SecurityAccessPage() {
       toast.error("Password policy", "Minimum length must be at least 8.");
       return;
     }
-    setSaving(true);
-    window.setTimeout(() => {
-      setSaving(false);
-      toast.success(
-        "Security settings saved",
-        "Demo only — values stay in this session until the security API is wired.",
-      );
-    }, 400);
+    saveMutation.mutate(settings);
   }
 
-  function revokeSession(session: ActiveSessionRow) {
+  function revokeSession(session: ApiPlatformSession) {
     if (session.current) {
       toast.error("Cannot revoke", "This is your current session.");
       return;
     }
-    setSessions((prev) => prev.filter((item) => item.id !== session.id));
-    toast.success("Session revoked", session.email);
+    setRevokeTarget(session);
   }
 
   return (
@@ -273,23 +331,20 @@ export function SecurityAccessPage() {
                 <p className="mt-1 text-xs text-muted">
                   Demo list — revoke is local until session APIs exist.
                 </p>
-                <div className="mt-3 overflow-x-auto rounded-xl border border-border">
-                  <table className="min-w-full text-left text-sm">
-                    <thead className="bg-surface text-xs font-semibold tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-4 py-2.5">User</th>
-                        <th className="px-4 py-2.5">Device</th>
-                        <th className="px-4 py-2.5">IP</th>
-                        <th className="px-4 py-2.5">Last active</th>
-                        <th className="px-4 py-2.5"> </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sessions.map((session) => (
-                        <tr key={session.id} className="border-t border-border">
-                          <td className="px-4 py-3">
+                <div className="mt-3 overflow-hidden rounded-xl border border-border">
+                  <DataTable
+                    caption="Active platform sessions"
+                    density="compact"
+                    rows={sessions}
+                    rowKey={(session) => session.id}
+                    columns={[
+                      {
+                        id: "user",
+                        header: "User",
+                        cell: (session) => (
+                          <>
                             <p className="font-semibold text-navy">
-                              {session.userName}
+                              {session.name}
                               {session.current ? (
                                 <span className="ml-2 rounded-full bg-[#e8f9ea] px-2 py-0.5 text-[10px] font-semibold text-primary">
                                   You
@@ -297,31 +352,54 @@ export function SecurityAccessPage() {
                               ) : null}
                             </p>
                             <p className="text-xs text-muted">
-                              {session.role} · {session.email}
+                              {session.email}
                             </p>
-                          </td>
-                          <td className="px-4 py-3 text-navy">{session.device}</td>
-                          <td className="px-4 py-3">
-                            <p className="text-navy">{session.ip}</p>
-                            <p className="text-xs text-muted">{session.location}</p>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-navy">
-                            {session.lastActive}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => revokeSession(session)}
-                              disabled={session.current}
-                              className="text-sm font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
-                            >
-                              Revoke
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </>
+                        ),
+                      },
+                      {
+                        id: "device",
+                        header: "Device",
+                        className: "max-w-[220px] truncate text-navy",
+                        cell: (session) => session.userAgent || session.app,
+                      },
+                      {
+                        id: "ip",
+                        header: "IP",
+                        cell: (session) => (
+                          <>
+                            <p className="text-navy">{session.ip || "—"}</p>
+                            <p className="text-xs text-muted">
+                              {session.location || "Unknown location"}
+                            </p>
+                          </>
+                        ),
+                      },
+                      {
+                        id: "lastActive",
+                        header: "Last active",
+                        className: "whitespace-nowrap text-navy",
+                        cell: (session) =>
+                          new Date(session.lastUsedAt).toLocaleString(),
+                      },
+                      {
+                        id: "actions",
+                        header: "Actions",
+                        srOnlyHeader: true,
+                        className: "text-right",
+                        cell: (session) => (
+                          <button
+                            type="button"
+                            onClick={() => revokeSession(session)}
+                            disabled={session.current}
+                            className="text-sm font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+                          >
+                            Revoke
+                          </button>
+                        ),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
             </Panel>
@@ -442,27 +520,30 @@ export function SecurityAccessPage() {
             </Panel>
           ) : null}
 
-          <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                setSettings(defaultSecuritySettings);
-                setSessions(demoActiveSessions);
-              }}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Reset demo defaults
-            </button>
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
             <button
               type="submit"
-              disabled={saving}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+              disabled={policyQuery.isPending || policyQuery.isError || saveMutation.isPending}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving ? "Saving…" : "Save changes"}
+              {saveMutation.isPending ? "Saving…" : "Save changes"}
             </button>
           </div>
         </form>
       </div>
+
+      {revokeTarget ? (
+        <ConfirmDialog
+          title="Revoke staff session?"
+          description={`Sign out ${revokeTarget.name} (${revokeTarget.email}) on this device immediately?`}
+          confirmLabel="Revoke session"
+          tone="danger"
+          busy={revokeMutation.isPending}
+          busyLabel="Revoking…"
+          onConfirm={() => revokeMutation.mutate(revokeTarget.id)}
+          onCancel={() => setRevokeTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useState, type ReactNode } from "react";
+import { getPlatformSettings, updatePlatformSettings } from "@/lib/api";
 import {
   FieldInput,
   FieldLabel,
@@ -28,24 +29,45 @@ export function PlatformSettingsPage() {
   );
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    void getPlatformSettings()
+      .then((data) => {
+        setSettings((prev) => ({
+          ...prev,
+          ...(data as Partial<PlatformSettingsState>),
+        }));
+      })
+      .catch(() => null);
+  }, []);
+
   function patch(partial: Partial<PlatformSettingsState>) {
     setSettings((prev) => ({ ...prev, ...partial }));
   }
 
-  function save(event: FormEvent) {
+  async function save(event: FormEvent) {
     event.preventDefault();
     if (!settings.appName.trim() || !settings.supportEmail.trim()) {
       toast.error("Missing details", "App name and support email are required.");
       return;
     }
     setSaving(true);
-    window.setTimeout(() => {
-      setSaving(false);
-      toast.success(
-        "Settings saved",
-        "Demo only — values stay in this session until the settings API is wired.",
+    try {
+      const updated = await updatePlatformSettings(
+        settings as unknown as Record<string, unknown>,
       );
-    }, 400);
+      setSettings((prev) => ({
+        ...prev,
+        ...(updated as Partial<PlatformSettingsState>),
+      }));
+      toast.success("Settings saved", "Platform settings have been updated.");
+    } catch (error) {
+      toast.error(
+        "Save failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -372,6 +394,99 @@ export function PlatformSettingsPage() {
                   value={settings.taxPercent}
                   onChange={(value) => patch({ taxPercent: value })}
                 />
+              </div>
+
+              <div className="mt-6 border-t border-border pt-6">
+                <h3 className="text-sm font-semibold text-navy">
+                  Platform Invoice Issuer Details
+                </h3>
+                <p className="mt-1 text-xs text-muted">
+                  Printed on PDF invoices sent to companies. Blank fields fall
+                  back to server environment variables.
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <FieldInput
+                    id="issuer-name"
+                    label="Issuer name"
+                    value={settings.invoiceIssuerName}
+                    onChange={(value) => patch({ invoiceIssuerName: value })}
+                  />
+                  <FieldInput
+                    id="issuer-email"
+                    label="Issuer billing email"
+                    type="email"
+                    value={settings.invoiceIssuerEmail}
+                    onChange={(value) => patch({ invoiceIssuerEmail: value })}
+                  />
+                  <FieldInput
+                    id="issuer-reg"
+                    label="Registration / RC number"
+                    value={settings.invoiceIssuerRegistrationNumber}
+                    onChange={(value) =>
+                      patch({ invoiceIssuerRegistrationNumber: value })
+                    }
+                  />
+                  <FieldInput
+                    id="issuer-address"
+                    label="Issuer address"
+                    value={settings.invoiceIssuerAddress}
+                    onChange={(value) => patch({ invoiceIssuerAddress: value })}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 border-t border-border pt-6">
+                <h3 className="text-sm font-semibold text-navy">
+                  Billing Scheduler & Reminder Times
+                </h3>
+                <p className="mt-1 text-xs text-muted">
+                  Controls when daily overdue invoice and subscription checks
+                  run (UTC hour 0–23).
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  <FieldInput
+                    id="billing-check-hour"
+                    label="Daily check hour (UTC, 0–23)"
+                    type="number"
+                    value={String(settings.platformBillingCheckHour)}
+                    onChange={(value) =>
+                      patch({
+                        platformBillingCheckHour: Math.min(
+                          23,
+                          Math.max(0, Number(value) || 0),
+                        ),
+                      })
+                    }
+                  />
+                  <FieldInput
+                    id="invoice-reminder-days"
+                    label="Invoice reminder lead (days)"
+                    type="number"
+                    value={String(settings.platformInvoiceReminderDays)}
+                    onChange={(value) =>
+                      patch({
+                        platformInvoiceReminderDays: Math.min(
+                          30,
+                          Math.max(0, Number(value) || 0),
+                        ),
+                      })
+                    }
+                  />
+                  <FieldInput
+                    id="subscription-reminder-days"
+                    label="Subscription reminder lead (days)"
+                    type="number"
+                    value={String(settings.subscriptionReminderDays)}
+                    onChange={(value) =>
+                      patch({
+                        subscriptionReminderDays: Math.min(
+                          60,
+                          Math.max(0, Number(value) || 0),
+                        ),
+                      })
+                    }
+                  />
+                </div>
               </div>
             </Panel>
           ) : null}

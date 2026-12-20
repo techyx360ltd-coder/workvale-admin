@@ -1,16 +1,18 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   InviteFunnelBars,
   OrgsGrowthChart,
   StatusDonut,
 } from "@/components/dashboard/charts";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
-import { dashboardKpis } from "@/lib/demo-dashboard";
 import {
+  getPlatformHealth,
   listInvites,
   listOrganisations,
   listPlatformActivity,
@@ -26,7 +28,12 @@ import {
   orgGrowthRangeOptions,
   type OrgGrowthRange,
 } from "@/lib/org-growth-series";
-import { toast } from "@/lib/toast";
+import { queryKeys } from "@/lib/query-keys";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
+
+const EMPTY_ORGANISATIONS: ApiOrganisation[] = [];
+const EMPTY_INVITES: ApiInvite[] = [];
+const EMPTY_ACTIVITY: ApiPlatformActivityItem[] = [];
 
 const emptyInviteStats: ApiInviteStats = {
   pending: 0,
@@ -97,92 +104,39 @@ function formatRelativeTime(value: string) {
 }
 
 export function DashboardHome() {
-  const { health } = dashboardKpis;
-  const [organisations, setOrganisations] = useState<ApiOrganisation[]>([]);
-  const [loadingOrgs, setLoadingOrgs] = useState(true);
-  const [invites, setInvites] = useState<ApiInvite[]>([]);
-  const [inviteStats, setInviteStats] =
-    useState<ApiInviteStats>(emptyInviteStats);
-  const [loadingInvites, setLoadingInvites] = useState(true);
-  const [recentActivity, setRecentActivity] = useState<
-    ApiPlatformActivityItem[]
-  >([]);
-  const [loadingActivity, setLoadingActivity] = useState(true);
   const [growthRange, setGrowthRange] = useState<OrgGrowthRange>("year");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingOrgs(true);
-    void listOrganisations()
-      .then((data) => {
-        if (!cancelled) setOrganisations(data);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          toast.error(
-            "Could not load organisations",
-            error instanceof Error ? error.message : "Please try again.",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingOrgs(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const healthQuery = useQuery({
+    queryKey: queryKeys.health.platform(),
+    queryFn: () => getPlatformHealth(),
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingInvites(true);
-    void listInvites()
-      .then((data) => {
-        if (!cancelled) {
-          setInvites(data.items);
-          setInviteStats(data.stats);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          toast.error(
-            "Could not load invites",
-            error instanceof Error ? error.message : "Please try again.",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingInvites(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const organisationsQuery = useQuery({
+    queryKey: queryKeys.organisations.list(),
+    queryFn: () => listOrganisations(),
+  });
+  const invitesQuery = useQuery({
+    queryKey: queryKeys.invites.list(),
+    queryFn: () => listInvites(),
+  });
+  const activityParams = { limit: 8 };
+  const activityQuery = useQuery({
+    queryKey: queryKeys.activity.list(activityParams),
+    queryFn: () => listPlatformActivity(activityParams),
+  });
+  useQueryErrorToast(organisationsQuery.error, "Could not load organisations");
+  useQueryErrorToast(invitesQuery.error, "Could not load invites");
+  useQueryErrorToast(activityQuery.error, "Could not load recent activity");
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadingActivity(true);
-    void listPlatformActivity({ limit: 8 })
-      .then((data) => {
-        if (!cancelled) setRecentActivity(data.items);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          toast.error(
-            "Could not load recent activity",
-            error instanceof Error ? error.message : "Please try again.",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingActivity(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const organisations = organisationsQuery.data ?? EMPTY_ORGANISATIONS;
+  const loadingOrgs = organisationsQuery.isPending;
+  const invites = invitesQuery.data?.items ?? EMPTY_INVITES;
+  const inviteStats = invitesQuery.data?.stats ?? emptyInviteStats;
+  const loadingInvites = invitesQuery.isPending;
+  const recentActivity = activityQuery.data?.items ?? EMPTY_ACTIVITY;
+  const loadingActivity = activityQuery.isPending;
 
   const orgStats = useMemo(() => {
     const active = organisations.filter((org) => org.status === "active").length;
@@ -403,9 +357,27 @@ export function DashboardHome() {
             </article>
             <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
               <p className="text-sm text-muted">Platform health</p>
-              <p className="mt-1 text-3xl font-bold text-primary">{health.label}</p>
+              <p
+                className={`mt-1 text-3xl font-bold ${
+                  healthQuery.isError || healthQuery.data?.status === "down"
+                    ? "text-danger"
+                    : healthQuery.data?.status === "degraded"
+                      ? "text-amber-600"
+                      : "text-primary"
+                }`}
+              >
+                {healthQuery.isPending
+                  ? "—"
+                  : healthQuery.isError
+                    ? "Unavailable"
+                    : healthQuery.data.label}
+              </p>
               <p className="mt-2 text-xs text-muted">
-                {health.servicesUp}/{health.servicesTotal} services up
+                {healthQuery.isPending
+                  ? "Checking services…"
+                  : healthQuery.isError
+                    ? "Could not reach /platform/health"
+                    : `${healthQuery.data.servicesUp}/${healthQuery.data.servicesTotal} services up`}
               </p>
             </article>
           </div>
@@ -496,46 +468,62 @@ export function DashboardHome() {
                 </Link>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Organisation</th>
-                      <th className="px-5 py-3 font-medium">Email</th>
-                      <th className="px-5 py-3 font-medium">Employees</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Created</th>
-                      <th className="px-5 py-3 font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentOrganisations.map((org) => (
-                      <tr key={org.id} className="border-t border-border">
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-navy">{org.name}</p>
-                          <p className="text-xs text-muted">{org.slug}</p>
-                        </td>
-                        <td className="px-5 py-4 text-muted">{org.owner}</td>
-                        <td className="px-5 py-4 text-navy">{org.users}</td>
-                        <td className="px-5 py-4">
-                          <Pill tone={orgStatusTone[org.status]}>
-                            {org.status}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 text-muted">{org.createdAt}</td>
-                        <td className="px-5 py-4 text-right">
-                          <Link
-                            href={`/companies/${org.id}`}
-                            className="inline-flex rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
-                          >
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Recently added organisations"
+                rows={recentOrganisations}
+                rowKey={(org) => org.id}
+                columns={[
+                  {
+                    id: "organisation",
+                    header: "Organisation",
+                    cell: (org) => (
+                      <>
+                        <p className="font-semibold text-navy">{org.name}</p>
+                        <p className="text-xs text-muted">{org.slug}</p>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "email",
+                    header: "Email",
+                    className: "text-muted",
+                    cell: (org) => org.owner,
+                  },
+                  {
+                    id: "employees",
+                    header: "Employees",
+                    className: "text-navy",
+                    cell: (org) => org.users,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (org) => (
+                      <Pill tone={orgStatusTone[org.status]}>{org.status}</Pill>
+                    ),
+                  },
+                  {
+                    id: "created",
+                    header: "Created",
+                    className: "text-muted",
+                    cell: (org) => org.createdAt,
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    srOnlyHeader: true,
+                    className: "text-right",
+                    cell: (org) => (
+                      <Link
+                        href={`/companies/${org.id}`}
+                        className="inline-flex rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
+                      >
+                        View
+                      </Link>
+                    ),
+                  },
+                ]}
+              />
             )}
           </article>
         </div>
