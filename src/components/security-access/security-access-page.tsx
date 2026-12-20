@@ -8,6 +8,7 @@ import {
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   defaultSecuritySettings,
   demoActiveSessions,
@@ -510,23 +511,5 @@ function ToggleField({
         className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
       />
     </label>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy">{value}</p>
-      <p className="mt-2 text-xs font-medium text-muted">{hint}</p>
-    </article>
   );
 }

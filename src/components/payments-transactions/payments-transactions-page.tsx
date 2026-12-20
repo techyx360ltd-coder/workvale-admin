@@ -2,7 +2,6 @@
 
 import {
   FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -11,7 +10,11 @@ import {
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createPlatformPayment,
@@ -71,6 +74,7 @@ const methodToApi: Record<PaymentMethod, ApiPlatformPaymentMethod> = {
   "Bank Transfer": "bank_transfer",
   Paystack: "paystack",
   Flutterwave: "flutterwave",
+  Bachs: "bachs",
 };
 
 const apiToMethod: Record<ApiPlatformPaymentMethod, PaymentMethod> = {
@@ -78,6 +82,7 @@ const apiToMethod: Record<ApiPlatformPaymentMethod, PaymentMethod> = {
   bank_transfer: "Bank Transfer",
   paystack: "Paystack",
   flutterwave: "Flutterwave",
+  bachs: "Bachs",
 };
 
 function mapStatus(status: ApiPlatformPaymentStatus): PaymentStatus {
@@ -141,29 +146,12 @@ function mapPayment(item: ApiPlatformPayment): PaymentTransactionRecord {
   };
 }
 
-function StatusPill({ status }: { status: PaymentStatus }) {
-  const styles: Record<PaymentStatus, string> = {
-    Successful: "bg-[#e8f9ea] text-primary",
-    Pending: "bg-[#fff4e5] text-warning",
-    Failed: "bg-[#fdecee] text-danger",
-    Refunded: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function MethodPill({ method }: { method: PaymentMethod }) {
-  return (
-    <span className="inline-flex whitespace-nowrap rounded-full bg-[#e8f4ff] px-2.5 py-1 text-xs font-semibold text-[#1769ad]">
-      {method}
-    </span>
-  );
-}
+const paymentStatusTone: Record<PaymentStatus, PillTone> = {
+  Successful: "success",
+  Pending: "warning",
+  Failed: "danger",
+  Refunded: "muted",
+};
 
 export function PaymentsTransactionsPage() {
   const router = useRouter();
@@ -443,21 +431,21 @@ export function PaymentsTransactionsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Successful Volume"
-          valueLabel={formatPaymentAmount(stats.volume)}
+          value={formatPaymentAmount(stats.volume)}
           hint={`${stats.successfulCount} successful payments`}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Pending"
           value={stats.pendingCount}
           hint="Awaiting confirmation"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Failed"
           value={stats.failedCount}
           hint="Needs follow-up"
-          hintTone="danger"
+          tone="danger"
         />
         <StatCard
           label="Refunded"
@@ -618,13 +606,15 @@ export function PaymentsTransactionsPage() {
                         <p className="text-xs text-muted">{item.currency}</p>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <MethodPill method={item.method} />
+                        <Pill tone="info">{item.method}</Pill>
                         <p className="mt-1 text-xs text-muted capitalize">
                           {item.channel.replaceAll("_", " ")}
                         </p>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <StatusPill status={item.status} />
+                        <Pill tone={paymentStatusTone[item.status]}>
+                          {item.status}
+                        </Pill>
                         {item.failureReason ? (
                           <p className="mt-1 max-w-[12rem] truncate text-xs text-danger">
                             {item.failureReason}
@@ -730,7 +720,8 @@ export function PaymentsTransactionsPage() {
       {createOpen ? (
         <Modal
           title="Record Payment"
-          onClose={() => !saving && setCreateOpen(false)}
+          onClose={() => setCreateOpen(false)}
+          dismissible={!saving}
         >
           <form
             onSubmit={(event) => void saveCreate(event)}
@@ -871,7 +862,9 @@ export function PaymentsTransactionsPage() {
                 </p>
                 <p className="text-xs text-muted">{detailTarget.companyEmail}</p>
               </div>
-              <StatusPill status={detailTarget.status} />
+              <Pill tone={paymentStatusTone[detailTarget.status]}>
+                {detailTarget.status}
+              </Pill>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -934,95 +927,11 @@ export function PaymentsTransactionsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  valueLabel,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value?: number;
-  valueLabel?: string;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "warning"
-        ? "text-warning"
-        : hintTone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {valueLabel ?? value?.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-border bg-surface px-4 py-3">
       <p className="text-xs text-muted">{label}</p>
       <p className="mt-1 text-sm font-semibold capitalize text-navy">{value}</p>
-    </div>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{title}</h3>
-        <div className="mt-4">{children}</div>
-      </div>
     </div>
   );
 }
@@ -1076,48 +985,25 @@ function ConfirmModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        {action === "mark_failed" ? (
-          <input
-            type="text"
-            value={failReason}
-            onChange={(event) => onFailReasonChange(event.target.value)}
-            placeholder="Failure reason (optional)"
-            className="mt-4 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
-          />
-        ) : null}
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={confirming}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={confirming}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              copy.danger
-                ? "bg-danger hover:opacity-90"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirming ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      cancelLabel="Back"
+      tone={copy.danger ? "danger" : "primary"}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    >
+      {action === "mark_failed" ? (
+        <input
+          type="text"
+          value={failReason}
+          onChange={(event) => onFailReasonChange(event.target.value)}
+          placeholder="Failure reason (optional)"
+          className="h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
+        />
+      ) : null}
+    </ConfirmDialog>
   );
 }

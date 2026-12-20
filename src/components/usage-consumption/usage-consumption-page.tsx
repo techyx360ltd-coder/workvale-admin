@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Area,
@@ -18,8 +12,10 @@ import {
   YAxis,
 } from "recharts";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   getUsageConsumption,
@@ -61,20 +57,11 @@ function mapCompany(
   };
 }
 
-function HealthPill({ health }: { health: UsageHealth }) {
-  const styles: Record<UsageHealth, string> = {
-    Healthy: "bg-[#e8f9ea] text-primary",
-    "Near limit": "bg-[#fff4e5] text-warning",
-    "Over limit": "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[health]}`}
-    >
-      {health}
-    </span>
-  );
-}
+const usageHealthTone: Record<UsageHealth, PillTone> = {
+  Healthy: "success",
+  "Near limit": "warning",
+  "Over limit": "danger",
+};
 
 function UsageBar({
   used,
@@ -303,13 +290,13 @@ export function UsageConsumptionPage() {
           label="Near limit"
           value={loading ? "—" : formatUsageCount(stats.nearLimit)}
           hint="At least one resource at 85%+"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Over limit"
           value={loading ? "—" : formatUsageCount(stats.overLimit)}
           hint="Allowance exceeded"
-          hintTone="danger"
+          tone="danger"
         />
       </div>
 
@@ -498,7 +485,9 @@ export function UsageConsumptionPage() {
                       />
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <HealthPill health={item.health} />
+                      <Pill tone={usageHealthTone[item.health]}>
+                        {item.health}
+                      </Pill>
                     </td>
                   </tr>
                 ))}
@@ -524,7 +513,9 @@ export function UsageConsumptionPage() {
         >
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <HealthPill health={detailTarget.health} />
+              <Pill tone={usageHealthTone[detailTarget.health]}>
+                {detailTarget.health}
+              </Pill>
               <span className="text-sm text-muted">{detailTarget.plan} plan</span>
             </div>
             <div className="space-y-4">
@@ -594,66 +585,6 @@ function UsageDetail({
           className={`h-full rounded-full ${tone}`}
           style={{ width: `${width}%` }}
         />
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  hintTone?: "muted" | "warning" | "danger";
-}) {
-  const hintClass =
-    hintTone === "warning"
-      ? "text-warning"
-      : hintTone === "danger"
-        ? "text-danger"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{value}</p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h3 className="text-lg font-semibold text-navy">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
   StatusDonut,
 } from "@/components/dashboard/charts";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { dashboardKpis } from "@/lib/demo-dashboard";
 import {
   listInvites,
@@ -48,19 +49,11 @@ function DeltaBadge({ value }: { value: string }) {
   );
 }
 
-function StatusPill({ status }: { status: "Active" | "Pending" | "Suspended" }) {
-  const styles = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Pending: "bg-[#fff4e5] text-warning",
-    Suspended: "bg-[#fdecee] text-danger",
-  }[status];
-
-  return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles}`}>
-      {status}
-    </span>
-  );
-}
+const orgStatusTone: Record<"Active" | "Pending" | "Suspended", PillTone> = {
+  Active: "success",
+  Pending: "warning",
+  Suspended: "danger",
+};
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -525,7 +518,9 @@ export function DashboardHome() {
                         <td className="px-5 py-4 text-muted">{org.owner}</td>
                         <td className="px-5 py-4 text-navy">{org.users}</td>
                         <td className="px-5 py-4">
-                          <StatusPill status={org.status} />
+                          <Pill tone={orgStatusTone[org.status]}>
+                            {org.status}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 text-muted">{org.createdAt}</td>
                         <td className="px-5 py-4 text-right">

@@ -1165,6 +1165,69 @@ export async function remindPlatformInvoice(id: string) {
   );
 }
 
+export type ApiVerificationDocument = {
+  id: string;
+  documentType:
+    | "certificate_of_incorporation"
+    | "proof_of_address"
+    | "tax_identification"
+    | "director_id"
+    | "other";
+  documentLabel: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  status: "pending" | "accepted" | "rejected";
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export async function listVerificationDocuments(organisationId: string) {
+  return apiFetch<{ items: ApiVerificationDocument[] }>(
+    `/platform/organisations/${organisationId}/verification-documents`,
+    { method: "GET" },
+    "Unable to load verification documents.",
+  );
+}
+
+export async function getVerificationDocumentCounts() {
+  return apiFetch<Record<string, number>>(
+    "/platform/verification-documents/counts",
+    { method: "GET" },
+    "Unable to load document counts.",
+  );
+}
+
+export async function reviewVerificationDocument(
+  organisationId: string,
+  documentId: string,
+  payload: { status: "accepted" | "rejected"; reviewNote?: string },
+) {
+  return apiFetch<ApiVerificationDocument>(
+    `/platform/organisations/${organisationId}/verification-documents/${documentId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to review document.",
+  );
+}
+
+export async function openVerificationDocument(
+  organisationId: string,
+  documentId: string,
+) {
+  const response = await sessionFetch(
+    `/platform/organisations/${organisationId}/verification-documents/${documentId}/file`,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(extractErrorMessage(data, "Unable to open document."));
+  }
+  const url = URL.createObjectURL(await response.blob());
+  window.open(url, "_blank", "noopener");
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export async function downloadPlatformInvoicePdf(id: string, fileName?: string) {
   const response = await sessionFetch(`/platform/invoices/${id}/pdf`, {
     method: "GET",
@@ -1206,7 +1269,8 @@ export type ApiPlatformPaymentMethod =
   | "card"
   | "bank_transfer"
   | "paystack"
-  | "flutterwave";
+  | "flutterwave"
+  | "bachs";
 
 export type ApiPlatformPayment = {
   id: string;
@@ -2360,4 +2424,124 @@ export async function getPlatformEmployee(id: string) {
     { method: "GET" },
     "Unable to load employee.",
   );
+}
+
+export type ApiAuditLogItem = {
+  id: string;
+  action: string;
+  title: string;
+  detail: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  organisationId: string | null;
+  organisationName: string | null;
+  actorUserId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+};
+
+export async function listPlatformAuditLogs(params?: {
+  search?: string;
+  action?: string;
+  entityType?: string;
+  organisationId?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.action?.trim()) query.set("action", params.action.trim());
+  if (params?.entityType?.trim()) query.set("entityType", params.entityType.trim());
+  if (params?.organisationId) query.set("organisationId", params.organisationId);
+  if (params?.from) query.set("from", params.from);
+  if (params?.to) query.set("to", params.to);
+  if (params?.page) query.set("page", String(params.page));
+  if (params?.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  return apiFetch<{ items: ApiAuditLogItem[]; meta: ApiPaginationMeta }>(
+    `/platform/audit-logs${suffix}`,
+    { method: "GET" },
+    "Unable to load audit logs.",
+  );
+}
+
+export async function downloadPlatformAuditLogsCsv(params?: {
+  search?: string;
+  action?: string;
+  entityType?: string;
+  organisationId?: string;
+  from?: string;
+  to?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.action?.trim()) query.set("action", params.action.trim());
+  if (params?.entityType?.trim()) query.set("entityType", params.entityType.trim());
+  if (params?.organisationId) query.set("organisationId", params.organisationId);
+  if (params?.from) query.set("from", params.from);
+  if (params?.to) query.set("to", params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  const response = await sessionFetch(`/platform/audit-logs/export${suffix}`, {
+    method: "GET",
+  });
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(extractErrorMessage(data, "Unable to export audit logs."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `workvale-platform-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export type ApiPlatformReportType = "companies" | "financial" | "payments";
+
+export async function getPlatformReportsSummary() {
+  return apiFetch<{
+    companies: number;
+    employees: number;
+    invoicesCount: number;
+    invoiceTotal: number;
+    paymentsCount: number;
+    paymentTotal: number;
+    generatedAt: string;
+  }>(
+    "/platform/reports/summary",
+    { method: "GET" },
+    "Unable to load platform reports summary.",
+  );
+}
+
+export async function downloadPlatformReport(
+  report: ApiPlatformReportType,
+  format: "csv" | "pdf",
+) {
+  const response = await sessionFetch(
+    `/platform/reports/export?report=${encodeURIComponent(report)}&format=${encodeURIComponent(format)}`,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(extractErrorMessage(data, "Unable to export report."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `workvale-platform-${report}-${new Date().toISOString().slice(0, 10)}.${format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

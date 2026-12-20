@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { getPlatformEmployee } from "@/lib/api";
 import {
   fullName,
@@ -30,18 +31,11 @@ const tabs: { id: EmployeeTab; label: string }[] = [
   { id: "activity", label: "Account Activity" },
 ];
 
-function StatusPill({ status }: { status: EmploymentStatus }) {
-  const styles: Record<EmploymentStatus, string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Inactive: "bg-surface text-muted",
-    Terminated: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}>
-      {status}
-    </span>
-  );
-}
+const employmentStatusTone: Record<EmploymentStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+  Terminated: "danger",
+};
 
 function formatDay(value: string | null | undefined) {
   if (!value) return "—";
@@ -161,7 +155,9 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
               <h1 className="font-sans text-2xl font-semibold text-navy">
                 {fullName(employee)}
               </h1>
-              <StatusPill status={employee.employmentStatus} />
+              <Pill tone={employmentStatusTone[employee.employmentStatus]}>
+                {employee.employmentStatus}
+              </Pill>
             </div>
             <p className="mt-1 text-sm text-muted">
               {employee.employeeId} · {employee.companyName} · {employee.jobTitle}

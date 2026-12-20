@@ -15,6 +15,8 @@ import {
   YAxis,
 } from "recharts";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   getRevenueAnalytics,
   type ApiOrganisationSubscriptionStatus,
@@ -76,22 +78,12 @@ function PlanPill({
   );
 }
 
-function StatusPill({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Trial: "bg-[#e8f4ff] text-[#1769ad]",
-    "Past due": "bg-[#fff4e5] text-warning",
-    Cancelled: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        styles[status] ?? "bg-surface text-muted"
-      }`}
-    >
-      {status}
-    </span>
-  );
+function subscriptionStatusTone(status: string): PillTone {
+  if (status === "Active") return "success";
+  if (status === "Trial") return "info";
+  if (status === "Past due") return "warning";
+  if (status === "Cancelled") return "danger";
+  return "muted";
 }
 
 function RevenueTooltip({
@@ -329,13 +321,13 @@ export function RevenueAnalyticsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="MRR"
-          valueLabel={loading || !kpis ? "—" : formatRevenue(kpis.mrr)}
+          value={loading || !kpis ? "—" : formatRevenue(kpis.mrr)}
           hint={loading || !kpis ? emptyHint : kpis.growthLabel}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="ARR"
-          valueLabel={loading || !kpis ? "—" : formatRevenue(kpis.arr)}
+          value={loading || !kpis ? "—" : formatRevenue(kpis.arr)}
           hint={
             loading || !kpis
               ? emptyHint
@@ -344,23 +336,23 @@ export function RevenueAnalyticsPage() {
         />
         <StatCard
           label="Period Net Revenue"
-          valueLabel={loading || !kpis ? "—" : formatRevenue(kpis.periodNet)}
+          value={loading || !kpis ? "—" : formatRevenue(kpis.periodNet)}
           hint={
             loading || !kpis
               ? emptyHint
               : `${formatRevenue(kpis.periodRefunds)} refunded`
           }
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="ARPU"
-          valueLabel={loading || !kpis ? "—" : formatRevenue(kpis.arpu)}
+          value={loading || !kpis ? "—" : formatRevenue(kpis.arpu)}
           hint={
             loading || !kpis
               ? emptyHint
               : `${kpis.churnRate.toFixed(1)}% churn (${period})`
           }
-          hintTone="warning"
+          tone="warning"
         />
       </div>
 
@@ -572,7 +564,9 @@ export function RevenueAnalyticsPage() {
                         {formatRevenue(company.paidVolume)}
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <StatusPill status={company.status} />
+                        <Pill tone={subscriptionStatusTone(company.status)}>
+                          {company.status}
+                        </Pill>
                       </td>
                     </tr>
                   ))}
@@ -583,36 +577,5 @@ export function RevenueAnalyticsPage() {
         </article>
       </div>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  valueLabel,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  valueLabel: string;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "warning"
-        ? "text-warning"
-        : hintTone === "info"
-          ? "text-[#1769ad]"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {valueLabel}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

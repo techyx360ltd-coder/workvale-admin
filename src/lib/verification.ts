@@ -1,4 +1,4 @@
-import type { ApiOrganisation } from "@/lib/api";
+import type { ApiOrganisation, ApiVerificationDocument } from "@/lib/api";
 
 export type VerificationReviewStatus =
   | "Pending review"
@@ -18,6 +18,8 @@ export type VerificationDocument = {
   category: "certificate" | "supporting";
   fileName: string;
   submittedOn: string;
+  status: ApiVerificationDocument["status"];
+  reviewNote: string | null;
 };
 
 export type VerificationSubmission = {
@@ -101,44 +103,32 @@ export function toApiVerificationStatus(
   return "pending";
 }
 
-function buildDemoDocuments(
-  organisation: ApiOrganisation,
-): VerificationDocument[] {
-  const submittedOn = formatDate(organisation.createdAt);
-  const base = organisation.slug || organisation.id.slice(0, 8);
-
-  return [
-    {
-      id: `${organisation.id}-cert`,
-      name: "Certificate of Incorporation / Business Registration",
-      category: "certificate",
-      fileName: `${base}-cac-certificate.pdf`,
-      submittedOn,
-    },
-    {
-      id: `${organisation.id}-address`,
-      name: "Proof of Business Address",
-      category: "supporting",
-      fileName: `${base}-proof-of-address.pdf`,
-      submittedOn,
-    },
-    {
-      id: `${organisation.id}-tax`,
-      name: "Tax Identification Document",
-      category: "supporting",
-      fileName: `${base}-tax-id.pdf`,
-      submittedOn,
-    },
-  ];
+export function mapVerificationDocument(
+  document: ApiVerificationDocument,
+): VerificationDocument {
+  return {
+    id: document.id,
+    name: document.documentLabel,
+    category:
+      document.documentType === "certificate_of_incorporation"
+        ? "certificate"
+        : "supporting",
+    fileName: document.fileName,
+    submittedOn: formatDate(document.createdAt),
+    status: document.status,
+    reviewNote: document.reviewNote,
+  };
 }
 
+/** `documents` are loaded separately; pass a count for directory listings. */
 export function mapOrganisationToVerification(
   organisation: ApiOrganisation,
+  documents: ApiVerificationDocument[] = [],
+  documentsCount = documents.length,
 ): VerificationSubmission | null {
   const status = mapApiVerificationStatus(organisation.verificationStatus);
   if (!status) return null;
 
-  const documents = buildDemoDocuments(organisation);
   const addressParts = [
     organisation.address,
     organisation.city,
@@ -162,8 +152,8 @@ export function mapOrganisationToVerification(
     notes: organisation.verificationNotes ?? null,
     submittedOn: formatDate(organisation.createdAt),
     submittedOnIso: organisation.createdAt.slice(0, 10),
-    documentsCount: documents.length,
-    documents,
+    documentsCount,
+    documents: documents.map(mapVerificationDocument),
     initials: initialsFromName(organisation.name),
     accent:
       organisation.secondaryColour ||

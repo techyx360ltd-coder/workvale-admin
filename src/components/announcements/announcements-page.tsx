@@ -6,7 +6,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import {
@@ -14,9 +13,12 @@ import {
   FieldLabel,
   FieldTextarea,
 } from "@/components/companies/form-fields";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   archivePlatformAnnouncement,
@@ -93,36 +95,18 @@ function fromDatetimeLocalValue(value: string) {
   return date.toISOString();
 }
 
-function StatusPill({ status }: { status: AnnouncementStatus }) {
-  const styles: Record<AnnouncementStatus, string> = {
-    Draft: "bg-surface text-muted",
-    Scheduled: "bg-[#e8f4ff] text-[#1769ad]",
-    Published: "bg-[#e8f9ea] text-primary",
-    Archived: "bg-[#f3f4f6] text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const announcementStatusTone: Record<AnnouncementStatus, PillTone> = {
+  Draft: "muted",
+  Scheduled: "info",
+  Published: "success",
+  Archived: "muted",
+};
 
-function PriorityPill({ priority }: { priority: AnnouncementPriority }) {
-  const styles: Record<AnnouncementPriority, string> = {
-    Info: "bg-[#e8f4ff] text-[#1769ad]",
-    Important: "bg-[#fff4e5] text-warning",
-    Critical: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[priority]}`}
-    >
-      {priority}
-    </span>
-  );
-}
+const announcementPriorityTone: Record<AnnouncementPriority, PillTone> = {
+  Info: "info",
+  Important: "warning",
+  Critical: "danger",
+};
 
 export function AnnouncementsPage() {
   const [items, setItems] = useState<AnnouncementRecord[]>([]);
@@ -424,13 +408,13 @@ export function AnnouncementsPage() {
           label="Published"
           value={stats.published}
           hint="Visible to target audiences"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Scheduled"
           value={stats.scheduled}
           hint="Waiting for publish time"
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="Drafts"
@@ -571,10 +555,14 @@ export function AnnouncementsPage() {
                       </button>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <StatusPill status={item.status} />
+                      <Pill tone={announcementStatusTone[item.status]}>
+                        {item.status}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <PriorityPill priority={item.priority} />
+                      <Pill tone={announcementPriorityTone[item.priority]}>
+                        {item.priority}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
                       {item.audience === "Custom" ? (
@@ -656,11 +644,12 @@ export function AnnouncementsPage() {
         <Modal
           title={editing ? "Edit announcement" : "New announcement"}
           onClose={() => {
-            if (saving) return;
             setEditorOpen(false);
             setEditing(null);
             setForm(emptyForm);
           }}
+          dismissible={!saving}
+          size="lg"
         >
           <form onSubmit={saveAnnouncement} className="space-y-4">
             <FieldInput
@@ -829,11 +818,16 @@ export function AnnouncementsPage() {
         <Modal
           title="Announcement detail"
           onClose={() => setDetailTarget(null)}
+          size="lg"
         >
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <StatusPill status={detailTarget.status} />
-              <PriorityPill priority={detailTarget.priority} />
+              <Pill tone={announcementStatusTone[detailTarget.status]}>
+                {detailTarget.status}
+              </Pill>
+              <Pill tone={announcementPriorityTone[detailTarget.priority]}>
+                {detailTarget.priority}
+              </Pill>
             </div>
             <div>
               <h3 className="text-lg font-semibold text-navy">
@@ -912,94 +906,6 @@ export function AnnouncementsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h3 className="text-lg font-semibold text-navy">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function ConfirmModal({
   action,
   title,
@@ -1036,38 +942,15 @@ function ConfirmModal({
           };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <h3 className="text-lg font-semibold text-navy">{copy.heading}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              copy.danger
-                ? "bg-danger hover:bg-[#e0352b]"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirming ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.heading}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={copy.danger ? "danger" : "primary"}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }
 

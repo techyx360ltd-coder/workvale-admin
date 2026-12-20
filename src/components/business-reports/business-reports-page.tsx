@@ -20,13 +20,14 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   businessReportPeriodOptions,
   businessReportQuickTabs,
   formatReportTimestamp,
   getBusinessReportDemo,
-  verificationStyles,
   type BusinessReportPeriod,
   type BusinessReportQuickTab,
   type BusinessTrendPoint,
@@ -36,36 +37,24 @@ import {
   type VerificationMixStatus,
   type VerificationSlice,
 } from "@/lib/demo-business-reports";
+import { downloadPlatformReport } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
-function VerificationPill({ status }: { status: VerificationMixStatus }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${verificationStyles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const verificationTone: Record<VerificationMixStatus, PillTone> = {
+  Verified: "success",
+  "Pending review": "warning",
+  Rejected: "danger",
+  Unverified: "muted",
+};
 
-function AccountPill({
-  status,
-}: {
-  status: CompanyBusinessSnapshot["accountStatus"];
-}) {
-  const styles: Record<CompanyBusinessSnapshot["accountStatus"], string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Trial: "bg-[#e8f4ff] text-[#1769ad]",
-    Suspended: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const accountStatusTone: Record<
+  CompanyBusinessSnapshot["accountStatus"],
+  PillTone
+> = {
+  Active: "success",
+  Trial: "info",
+  Suspended: "danger",
+};
 
 function GrowthTooltip({
   active,
@@ -257,14 +246,19 @@ export function BusinessReportsPage() {
     setPage(1);
   }
 
-  function generateReport(
+  async function generateReport(
     report: CannedBusinessReport,
     format: "CSV" | "PDF",
   ) {
-    toast.success(
-      `${format} export queued`,
-      `${report.name} · demo download (API not wired yet).`,
-    );
+    try {
+      await downloadPlatformReport("companies", format.toLowerCase() as "csv" | "pdf");
+      toast.success(`${format} report downloaded`, report.name);
+    } catch (error) {
+      toast.error(
+        "Export failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   return (
@@ -297,7 +291,7 @@ export function BusinessReportsPage() {
           label="Companies"
           value={demo.kpis.companies}
           hint={`+${demo.kpis.newThisPeriod} in period`}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Verified"
@@ -313,7 +307,7 @@ export function BusinessReportsPage() {
           label="Employees"
           value={demo.kpis.employees}
           hint="Workforce records across companies"
-          hintTone="info"
+          tone="info"
         />
       </div>
 
@@ -504,10 +498,14 @@ export function BusinessReportsPage() {
                     </td>
                     <td className="px-5 py-4 text-navy">{item.clients}</td>
                     <td className="px-5 py-4">
-                      <VerificationPill status={item.verification} />
+                      <Pill tone={verificationTone[item.verification]}>
+                        {item.verification}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4">
-                      <AccountPill status={item.accountStatus} />
+                      <Pill tone={accountStatusTone[item.accountStatus]}>
+                        {item.accountStatus}
+                      </Pill>
                     </td>
                   </tr>
                 ))
@@ -585,34 +583,5 @@ export function BusinessReportsPage() {
         </ul>
       </section>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

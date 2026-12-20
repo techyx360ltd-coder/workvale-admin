@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   getOrganisation,
   getOrganisationEntitlements,
@@ -50,40 +51,18 @@ type CompanyDetailPageProps = {
   initialTab?: ProfileTab;
 };
 
-function StatusPill({
-  label,
-  tone,
-}: {
-  label: string;
-  tone: "success" | "warning" | "danger" | "muted" | "primary";
-}) {
-  const styles = {
-    success: "bg-[#e8f9ea] text-primary",
-    warning: "bg-[#fff4e5] text-warning",
-    danger: "bg-[#fdecee] text-danger",
-    muted: "bg-surface text-muted",
-    primary: "bg-[#e8f9ea] text-primary",
-  }[tone];
-
-  return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles}`}>
-      {label}
-    </span>
-  );
+function verificationTone(status: CompanyRecord["verification"]): PillTone {
+  if (status === "Verified") return "success";
+  if (status === "Pending review") return "warning";
+  if (status === "Rejected") return "danger";
+  return "muted";
 }
 
-function verificationTone(status: CompanyRecord["verification"]) {
-  if (status === "Verified") return "success" as const;
-  if (status === "Pending review") return "warning" as const;
-  if (status === "Rejected") return "danger" as const;
-  return "muted" as const;
-}
-
-function accountTone(status: CompanyRecord["accountStatus"]) {
-  if (status === "Active") return "success" as const;
-  if (status === "Suspended") return "danger" as const;
-  if (status === "Draft") return "primary" as const;
-  return "muted" as const;
+function accountTone(status: CompanyRecord["accountStatus"]): PillTone {
+  if (status === "Active") return "success";
+  if (status === "Suspended") return "danger";
+  if (status === "Draft") return "success";
+  return "muted";
 }
 
 function isProfileTab(value: string | undefined): value is ProfileTab {
@@ -349,22 +328,17 @@ export function CompanyDetailPage({
 
         <div className="mt-5 grid gap-3 border-t border-border pt-5 sm:grid-cols-3">
           <MetaItem label="Verification">
-            <StatusPill
-              label={company.verification}
-              tone={verificationTone(company.verification)}
-            />
+            <Pill tone={verificationTone(company.verification)}>
+              {company.verification}
+            </Pill>
           </MetaItem>
           <MetaItem label="Account status">
-            <StatusPill
-              label={company.accountStatus}
-              tone={accountTone(company.accountStatus)}
-            />
+            <Pill tone={accountTone(company.accountStatus)}>
+              {company.accountStatus}
+            </Pill>
           </MetaItem>
           <MetaItem label="Subscription">
-            <StatusPill
-              label={`${company.subscriptionPlan} Plan`}
-              tone="muted"
-            />
+            <Pill tone="muted">{`${company.subscriptionPlan} Plan`}</Pill>
           </MetaItem>
         </div>
       </header>
@@ -728,18 +702,17 @@ export function CompanyDetailPage({
                                   : "Resend invite"}
                               </button>
                             ) : (
-                              <StatusPill
-                                label={
-                                  invite.status === "accepted"
-                                    ? "Already accepted"
-                                    : "Not available"
-                                }
+                              <Pill
                                 tone={
                                   invite.status === "accepted"
                                     ? "success"
                                     : "muted"
                                 }
-                              />
+                              >
+                                {invite.status === "accepted"
+                                  ? "Already accepted"
+                                  : "Not available"}
+                              </Pill>
                             )}
                           </li>
                         );
@@ -858,10 +831,9 @@ function VerificationPanel({
               : "No verification submission yet."}
           </p>
         </div>
-        <StatusPill
-          label={company.verification}
-          tone={verificationTone(company.verification)}
-        />
+        <Pill tone={verificationTone(company.verification)}>
+          {company.verification}
+        </Pill>
       </div>
 
       {organisation?.verificationNotes ? (

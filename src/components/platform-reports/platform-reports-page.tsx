@@ -18,11 +18,12 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   formatReportTimestamp,
   getPlatformReportDemo,
-  healthStyles,
   platformReportPeriodOptions,
   platformReportQuickTabs,
   type CannedPlatformReport,
@@ -34,51 +35,21 @@ import {
   type SupportSnapshotRow,
   type UsageByPlanRow,
 } from "@/lib/demo-platform-reports";
+import { downloadPlatformReport } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
-function HealthPill({ health }: { health: PlatformHealth }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${healthStyles[health]}`}
-    >
-      {health}
-    </span>
-  );
-}
+const healthTone: Record<PlatformHealth, PillTone> = {
+  Healthy: "success",
+  Degraded: "warning",
+  Incident: "danger",
+};
 
-function PriorityPill({
-  priority,
-}: {
-  priority: SupportSnapshotRow["priority"];
-}) {
-  const styles: Record<SupportSnapshotRow["priority"], string> = {
-    Low: "bg-surface text-muted",
-    Medium: "bg-[#e8f4ff] text-[#1769ad]",
-    High: "bg-[#fff4e5] text-warning",
-    Urgent: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[priority]}`}
-    >
-      {priority}
-    </span>
-  );
-}
-
-function TypePill({ type }: { type: SupportSnapshotRow["type"] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        type === "Complaint"
-          ? "bg-[#fdecee] text-danger"
-          : "bg-[#e8f9ea] text-primary"
-      }`}
-    >
-      {type}
-    </span>
-  );
-}
+const priorityTone: Record<SupportSnapshotRow["priority"], PillTone> = {
+  Low: "muted",
+  Medium: "info",
+  High: "warning",
+  Urgent: "danger",
+};
 
 function ActivityTooltip({
   active,
@@ -260,11 +231,16 @@ export function PlatformReportsPage() {
     setPage(1);
   }
 
-  function generateReport(report: CannedPlatformReport, format: "CSV" | "PDF") {
-    toast.success(
-      `${format} export queued`,
-      `${report.name} · demo download (API not wired yet).`,
-    );
+  async function generateReport(report: CannedPlatformReport, format: "CSV" | "PDF") {
+    try {
+      await downloadPlatformReport("companies", format.toLowerCase() as "csv" | "pdf");
+      toast.success(`${format} report downloaded`, report.name);
+    } catch (error) {
+      toast.error(
+        "Export failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   return (
@@ -297,7 +273,7 @@ export function PlatformReportsPage() {
           label="Uptime"
           value={`${demo.kpis.uptime.toFixed(2)}%`}
           hint={`${demo.kpis.incidents} incident${demo.kpis.incidents === 1 ? "" : "s"} in period`}
-          hintTone={demo.kpis.incidents > 0 ? "warning" : "success"}
+          tone={demo.kpis.incidents > 0 ? "warning" : "success"}
         />
         <StatCard
           label="API calls"
@@ -308,7 +284,7 @@ export function PlatformReportsPage() {
           label="Admin activity"
           value={demo.kpis.activityEvents.toLocaleString()}
           hint="Audited actions"
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="Open tickets"
@@ -507,7 +483,9 @@ export function PlatformReportsPage() {
                         </td>
                         <td className="px-5 py-4 text-navy">{item.category}</td>
                         <td className="px-5 py-4">
-                          <HealthPill health={item.health} />
+                          <Pill tone={healthTone[item.health]}>
+                            {item.health}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 text-navy">
                           {item.uptime.toFixed(2)}%
@@ -585,10 +563,16 @@ export function PlatformReportsPage() {
                           </div>
                         </td>
                         <td className="px-5 py-4">
-                          <TypePill type={item.type} />
+                          <Pill
+                            tone={item.type === "Complaint" ? "danger" : "success"}
+                          >
+                            {item.type}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4">
-                          <PriorityPill priority={item.priority} />
+                          <Pill tone={priorityTone[item.priority]}>
+                            {item.priority}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 text-navy">{item.status}</td>
                         <td className="px-5 py-4 whitespace-nowrap text-navy">
@@ -671,34 +655,5 @@ export function PlatformReportsPage() {
         </ul>
       </section>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  hintTone?: "muted" | "success" | "info" | "warning";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : hintTone === "warning"
-          ? "text-warning"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{value}</p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

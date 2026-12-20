@@ -3,10 +3,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { getOrganisation, updateOrganisation } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import {
+  getOrganisation,
+  listVerificationDocuments,
+  openVerificationDocument,
+  reviewVerificationDocument,
+  updateOrganisation,
+  type ApiVerificationDocument,
+} from "@/lib/api";
 import { toast } from "@/lib/toast";
 import {
   mapOrganisationToVerification,
+  mapVerificationDocument,
   toApiVerificationStatus,
   verificationStatusDescriptions,
   type VerificationDocument,
@@ -20,22 +30,12 @@ type VerificationDetailPageProps = {
   organisationId: string;
 };
 
-function StatusPill({ status }: { status: VerificationReviewStatus }) {
-  const styles: Record<VerificationReviewStatus, string> = {
-    "Pending review": "bg-[#fff4e5] text-warning",
-    Verified: "bg-[#e8f9ea] text-primary",
-    Rejected: "bg-[#fdecee] text-danger",
-    "Additional Information Required": "bg-[#eef2ff] text-[#3b5bdb]",
-  };
-
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const reviewStatusTone: Record<VerificationReviewStatus, PillTone> = {
+  "Pending review": "warning",
+  Verified: "success",
+  Rejected: "danger",
+  "Additional Information Required": "accent",
+};
 
 export function VerificationDetailPage({
   organisationId,
@@ -49,12 +49,20 @@ export function VerificationDetailPage({
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [apiDocuments, setApiDocuments] = useState<ApiVerificationDocument[]>([]);
+  const [docBusyId, setDocBusyId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+
   const loadSubmission = useCallback(async () => {
     setLoading(true);
     try {
-      const organisation = await getOrganisation(organisationId);
-      const mapped = mapOrganisationToVerification(organisation);
-      setSubmission(mapped);
+      const [organisation, documents] = await Promise.all([
+        getOrganisation(organisationId),
+        listVerificationDocuments(organisationId),
+      ]);
+      setApiDocuments(documents.items);
+      setSubmission(mapOrganisationToVerification(organisation));
     } catch (error) {
       toast.error(
         "Could not load verification",
@@ -130,12 +138,70 @@ export function VerificationDetailPage({
     }
   }
 
-  function viewDocument(document: VerificationDocument) {
-    toast.info(
-      "View Document",
-      `${document.fileName} preview will open here once document storage is connected.`,
-    );
+  async function viewDocument(document: VerificationDocument) {
+    setDocBusyId(document.id);
+    try {
+      await openVerificationDocument(organisationId, document.id);
+    } catch (error) {
+      toast.error(
+        "Could not open document",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setDocBusyId(null);
+    }
   }
+
+  async function reviewDocument(
+    document: VerificationDocument,
+    status: "accepted" | "rejected",
+  ) {
+    if (status === "rejected" && !rejectNote.trim()) {
+      toast.error("Note required", "Tell the company why the document was rejected.");
+      return;
+    }
+    setDocBusyId(document.id);
+    try {
+      const updated = await reviewVerificationDocument(organisationId, document.id, {
+        status,
+        reviewNote: status === "rejected" ? rejectNote.trim() : undefined,
+      });
+      setApiDocuments((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setRejectingId(null);
+      setRejectNote("");
+      toast.success(
+        status === "accepted" ? "Document accepted" : "Document rejected",
+        document.fileName,
+      );
+    } catch (error) {
+      toast.error(
+        "Review failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setDocBusyId(null);
+    }
+  }
+
+  const documents = apiDocuments.map(mapVerificationDocument);
+  const documentActions = {
+    busyId: docBusyId,
+    rejectingId,
+    rejectNote,
+    onView: (document: VerificationDocument) => void viewDocument(document),
+    onAccept: (document: VerificationDocument) =>
+      void reviewDocument(document, "accepted"),
+    onStartReject: (document: VerificationDocument) => {
+      setRejectingId(document.id);
+      setRejectNote("");
+    },
+    onCancelReject: () => setRejectingId(null),
+    onRejectNoteChange: setRejectNote,
+    onConfirmReject: (document: VerificationDocument) =>
+      void reviewDocument(document, "rejected"),
+  };
 
   if (loading) {
     return (
@@ -167,10 +233,10 @@ export function VerificationDetailPage({
     );
   }
 
-  const certificateDocs = submission.documents.filter(
+  const certificateDocs = documents.filter(
     (doc) => doc.category === "certificate",
   );
-  const supportingDocs = submission.documents.filter(
+  const supportingDocs = documents.filter(
     (doc) => doc.category === "supporting",
   );
 
@@ -201,7 +267,9 @@ export function VerificationDetailPage({
             </div>
           </div>
         </div>
-        <StatusPill status={submission.status} />
+        <Pill tone={reviewStatusTone[submission.status]}>
+          {submission.status}
+        </Pill>
       </div>
 
       <div className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -241,12 +309,12 @@ export function VerificationDetailPage({
           <DocumentGroup
             title="Certificate of Incorporation / Business Registration"
             documents={certificateDocs}
-            onView={viewDocument}
+            actions={documentActions}
           />
           <DocumentGroup
             title="Other Supporting Documents"
             documents={supportingDocs}
-            onView={viewDocument}
+            actions={documentActions}
           />
         </div>
       </section>
@@ -317,14 +385,32 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+type DocumentActions = {
+  busyId: string | null;
+  rejectingId: string | null;
+  rejectNote: string;
+  onView: (document: VerificationDocument) => void;
+  onAccept: (document: VerificationDocument) => void;
+  onStartReject: (document: VerificationDocument) => void;
+  onCancelReject: () => void;
+  onRejectNoteChange: (value: string) => void;
+  onConfirmReject: (document: VerificationDocument) => void;
+};
+
+const DOCUMENT_STATUS_STYLES: Record<VerificationDocument["status"], string> = {
+  pending: "bg-surface text-muted",
+  accepted: "bg-[#e8f9ea] text-primary",
+  rejected: "bg-[#fdecee] text-danger",
+};
+
 function DocumentGroup({
   title,
   documents,
-  onView,
+  actions,
 }: {
   title: string;
   documents: VerificationDocument[];
-  onView: (document: VerificationDocument) => void;
+  actions: DocumentActions;
 }) {
   return (
     <div>
@@ -338,23 +424,85 @@ function DocumentGroup({
           documents.map((document) => (
             <li
               key={document.id}
-              className="flex flex-col gap-3 rounded-xl border border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              className="rounded-xl border border-border px-4 py-3"
             >
-              <div>
-                <p className="text-sm font-semibold text-navy">
-                  {document.name}
-                </p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {document.fileName} · Submitted {document.submittedOn}
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-navy">
+                    {document.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {document.fileName} · Submitted {document.submittedOn}
+                  </p>
+                  {document.status === "rejected" && document.reviewNote ? (
+                    <p className="mt-1 text-xs text-danger">
+                      {document.reviewNote}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${DOCUMENT_STATUS_STYLES[document.status]}`}
+                  >
+                    {document.status}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={actions.busyId === document.id}
+                    onClick={() => actions.onView(document)}
+                    className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+                  >
+                    View
+                  </button>
+                  {document.status !== "accepted" ? (
+                    <button
+                      type="button"
+                      disabled={actions.busyId === document.id}
+                      onClick={() => actions.onAccept(document)}
+                      className="rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+                    >
+                      Accept
+                    </button>
+                  ) : null}
+                  {document.status !== "rejected" ? (
+                    <button
+                      type="button"
+                      disabled={actions.busyId === document.id}
+                      onClick={() => actions.onStartReject(document)}
+                      className="rounded-xl border border-danger/30 px-3 py-2 text-sm font-semibold text-danger hover:bg-[#fdecee] disabled:opacity-60"
+                    >
+                      Reject
+                    </button>
+                  ) : null}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onView(document)}
-                className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
-              >
-                View Document
-              </button>
+              {actions.rejectingId === document.id ? (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={actions.rejectNote}
+                    onChange={(event) =>
+                      actions.onRejectNoteChange(event.target.value)
+                    }
+                    placeholder="Why is this document rejected?"
+                    className="flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={actions.busyId === document.id}
+                    onClick={() => actions.onConfirmReject(document)}
+                    className="rounded-xl bg-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    Confirm reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={actions.onCancelReject}
+                    className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : null}
             </li>
           ))
         )}
@@ -402,57 +550,29 @@ function DecisionModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-
-        {copy.needsRemarks ? (
-          <label className="mt-4 block">
-            <span className="mb-1.5 block text-sm font-semibold text-navy">
-              Remarks
-            </span>
-            <textarea
-              value={remarks}
-              onChange={(event) => onRemarksChange(event.target.value)}
-              rows={4}
-              placeholder="Explain what needs to be corrected or provided…"
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-        ) : null}
-
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              action === "reject"
-                ? "bg-danger hover:opacity-90"
-                : action === "approve"
-                  ? "bg-primary hover:bg-primary-hover"
-                  : "bg-navy hover:opacity-90"
-            }`}
-          >
-            {busy ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={action === "reject" ? "danger" : "primary"}
+      busy={busy}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    >
+      {copy.needsRemarks ? (
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold text-navy">
+            Remarks
+          </span>
+          <textarea
+            value={remarks}
+            onChange={(event) => onRemarksChange(event.target.value)}
+            rows={4}
+            placeholder="Explain what needs to be corrected or provided…"
+            className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+          />
+        </label>
+      ) : null}
+    </ConfirmDialog>
   );
 }

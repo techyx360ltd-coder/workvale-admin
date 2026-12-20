@@ -12,7 +12,8 @@ export type PaymentMethod =
   | "Card"
   | "Bank Transfer"
   | "Paystack"
-  | "Flutterwave";
+  | "Flutterwave"
+  | "Bachs";
 
 export type PaymentTransactionRecord = {
   id: string;
@@ -62,6 +63,7 @@ export const paymentMethodOptions: PaymentMethod[] = [
   "Bank Transfer",
   "Paystack",
   "Flutterwave",
+  "Bachs",
 ];
 
 function formatDisplayDate(iso: string) {

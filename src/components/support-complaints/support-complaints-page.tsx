@@ -14,9 +14,11 @@ import {
   FieldInput,
   FieldTextarea,
 } from "@/components/companies/form-fields";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   addSupportTicketNote,
@@ -85,52 +87,25 @@ const openStatuses = new Set<SupportTicketStatus>([
   "Waiting on company",
 ]);
 
-function StatusPill({ status }: { status: SupportTicketStatus }) {
-  const styles: Record<SupportTicketStatus, string> = {
-    Open: "bg-[#e8f4ff] text-[#1769ad]",
-    "In progress": "bg-[#fff4e5] text-warning",
-    "Waiting on company": "bg-[#eef2ff] text-[#3b5bdb]",
-    Resolved: "bg-[#e8f9ea] text-primary",
-    Closed: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const ticketStatusTone: Record<SupportTicketStatus, PillTone> = {
+  Open: "info",
+  "In progress": "warning",
+  "Waiting on company": "accent",
+  Resolved: "success",
+  Closed: "muted",
+};
 
-function PriorityPill({ priority }: { priority: SupportTicketPriority }) {
-  const styles: Record<SupportTicketPriority, string> = {
-    Low: "bg-surface text-muted",
-    Medium: "bg-[#e8f4ff] text-[#1769ad]",
-    High: "bg-[#fff4e5] text-warning",
-    Urgent: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[priority]}`}
-    >
-      {priority}
-    </span>
-  );
-}
+const ticketPriorityTone: Record<SupportTicketPriority, PillTone> = {
+  Low: "muted",
+  Medium: "info",
+  High: "warning",
+  Urgent: "danger",
+};
 
-function TypePill({ type }: { type: SupportTicketType }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        type === "Complaint"
-          ? "bg-[#fdecee] text-danger"
-          : "bg-[#e8f9ea] text-primary"
-      }`}
-    >
-      {type}
-    </span>
-  );
-}
+const ticketTypeTone: Record<SupportTicketType, PillTone> = {
+  Support: "success",
+  Complaint: "danger",
+};
 
 export function SupportComplaintsPage() {
   const { refresh: refreshSupportStats } = useSupportTicketStats();
@@ -500,13 +475,13 @@ export function SupportComplaintsPage() {
           label="Unread for you"
           value={stats.unread ?? 0}
           hint="New support alerts not opened yet"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Open queue"
           value={stats.open}
           hint="Needs attention or follow-up"
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="In progress"
@@ -517,13 +492,13 @@ export function SupportComplaintsPage() {
           label="Urgent open"
           value={stats.urgent}
           hint="Highest priority unresolved"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Resolved"
           value={stats.resolved}
           hint="Ready for company confirmation"
-          hintTone="success"
+          tone="success"
         />
       </div>
 
@@ -702,13 +677,17 @@ export function SupportComplaintsPage() {
                       </div>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <TypePill type={item.type} />
+                      <Pill tone={ticketTypeTone[item.type]}>{item.type}</Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <PriorityPill priority={item.priority} />
+                      <Pill tone={ticketPriorityTone[item.priority]}>
+                        {item.priority}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top">
-                      <StatusPill status={item.status} />
+                      <Pill tone={ticketStatusTone[item.status]}>
+                        {item.status}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap align-top text-muted">
                       {item.assigneeName ?? "Unassigned"}
@@ -802,7 +781,11 @@ export function SupportComplaintsPage() {
       </section>
 
       {createOpen ? (
-        <Modal title="Log support ticket" onClose={() => setCreateOpen(false)}>
+        <Modal
+          title="Log support ticket"
+          onClose={() => setCreateOpen(false)}
+          size="lg"
+        >
           <form onSubmit={submitCreate} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <CustomSelect
@@ -938,14 +921,13 @@ export function SupportComplaintsPage() {
 
       {detailTarget ? (
         <Modal
-          title={detailTarget.reference}
-          titleBadge={
-            detailHasUnread ? (
-              <span className="inline-flex rounded-full bg-[#fdecee] px-2.5 py-1 text-xs font-semibold text-danger">
-                Unread
-              </span>
-            ) : null
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {detailTarget.reference}
+              {detailHasUnread ? <Pill tone="danger">Unread</Pill> : null}
+            </span>
           }
+          size="lg"
           onClose={() => {
             setDetailTarget(null);
             setNoteDraft("");
@@ -955,9 +937,15 @@ export function SupportComplaintsPage() {
         >
           <div className="space-y-5">
             <div className="flex flex-wrap gap-2">
-              <TypePill type={detailTarget.type} />
-              <PriorityPill priority={detailTarget.priority} />
-              <StatusPill status={detailTarget.status} />
+              <Pill tone={ticketTypeTone[detailTarget.type]}>
+                {detailTarget.type}
+              </Pill>
+              <Pill tone={ticketPriorityTone[detailTarget.priority]}>
+                {detailTarget.priority}
+              </Pill>
+              <Pill tone={ticketStatusTone[detailTarget.status]}>
+                {detailTarget.status}
+              </Pill>
             </div>
 
             <div>
@@ -1197,75 +1185,6 @@ export function SupportComplaintsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "info" | "warning";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : hintTone === "warning"
-          ? "text-warning"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function Modal({
-  title,
-  titleBadge,
-  onClose,
-  children,
-}: {
-  title: string;
-  titleBadge?: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            {titleBadge}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function ConfirmModal({
   heading,
   body,
@@ -1282,34 +1201,14 @@ function ConfirmModal({
   onConfirm: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <h3 className="text-lg font-semibold text-navy">{heading}</h3>
-        <p className="mt-2 text-sm text-muted">{body}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onConfirm}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
-          >
-            {confirming ? "Working…" : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={heading}
+      description={body}
+      confirmLabel={confirmLabel}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }
 

@@ -20,6 +20,8 @@ import { FileSpreadsheet, FileText } from "lucide-react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { ADMIN_ICON_STROKE } from "@/components/ui/admin-icon";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   financialReportPeriodOptions,
@@ -27,7 +29,6 @@ import {
   formatMoney,
   formatReportTimestamp,
   getFinancialReportDemo,
-  invoiceStatusStyles,
   type AgingSlice,
   type CannedFinancialReport,
   type FinancialReportPeriod,
@@ -37,17 +38,14 @@ import {
   type OutstandingInvoiceRow,
   type PlanRevenueSlice,
 } from "@/lib/demo-financial-reports";
+import { downloadPlatformReport } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: OutstandingInvoiceRow["status"] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${invoiceStatusStyles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const invoiceStatusTone: Record<OutstandingInvoiceRow["status"], PillTone> = {
+  Open: "info",
+  "Past due": "danger",
+  "Partially paid": "warning",
+};
 
 function MoneyTooltip({
   active,
@@ -241,11 +239,19 @@ export function FinancialReportsPage() {
     setPage(1);
   }
 
-  function generateReport(report: CannedFinancialReport, format: "CSV" | "PDF") {
-    toast.success(
-      `${format} export queued`,
-      `${report.name} · demo download (API not wired yet).`,
-    );
+  async function generateReport(report: CannedFinancialReport, format: "CSV" | "PDF") {
+    try {
+      const target = report.name.toLowerCase().includes("payment")
+        ? "payments"
+        : "financial";
+      await downloadPlatformReport(target, format.toLowerCase() as "csv" | "pdf");
+      toast.success(`${format} report downloaded`, report.name);
+    } catch (error) {
+      toast.error(
+        "Export failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   return (
@@ -278,7 +284,7 @@ export function FinancialReportsPage() {
           label="MRR"
           value={formatMoney(demo.kpis.mrr)}
           hint={`${formatMoney(demo.kpis.arr)} ARR`}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Collected"
@@ -289,7 +295,7 @@ export function FinancialReportsPage() {
           label="Outstanding"
           value={formatMoney(demo.kpis.outstanding)}
           hint={`${demo.kpis.pastDueInvoices} past-due invoices`}
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Refunds"
@@ -491,7 +497,9 @@ export function FinancialReportsPage() {
                       {formatMoney(item.amount)}
                     </td>
                     <td className="px-5 py-4">
-                      <StatusPill status={item.status} />
+                      <Pill tone={invoiceStatusTone[item.status]}>
+                        {item.status}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 text-navy">{item.aging}</td>
                     <td className="px-5 py-4 whitespace-nowrap text-navy">
@@ -573,32 +581,5 @@ export function FinancialReportsPage() {
         </ul>
       </section>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "warning"
-        ? "text-warning"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{value}</p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

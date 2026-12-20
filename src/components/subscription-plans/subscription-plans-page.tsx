@@ -2,7 +2,6 @@
 
 import {
   FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -15,7 +14,11 @@ import {
   FieldTextarea,
 } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   activateSubscriptionPlan,
@@ -130,19 +133,10 @@ function mapPlan(plan: ApiSubscriptionPlan): SubscriptionPlanRecord {
   };
 }
 
-function StatusPill({ status }: { status: PlanStatus }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        status === "Active"
-          ? "bg-[#e8f9ea] text-primary"
-          : "bg-surface text-muted"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
+const planStatusTone: Record<PlanStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
 
 function parseFeatures(value: string) {
   return value
@@ -463,7 +457,7 @@ export function SubscriptionPlansPage() {
           label="Active Plans"
           value={stats.active}
           hint="Available for new subscriptions"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Inactive Plans"
@@ -577,7 +571,9 @@ export function SubscriptionPlansPage() {
                             <h3 className="text-lg font-semibold text-navy">
                               {plan.name}
                             </h3>
-                            <StatusPill status={plan.status} />
+                            <Pill tone={planStatusTone[plan.status]}>
+                              {plan.status}
+                            </Pill>
                             {plan.isPopular ? (
                               <span
                                 className={`rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide uppercase ${accent.badge}`}
@@ -733,6 +729,8 @@ export function SubscriptionPlansPage() {
         <Modal
           title={editing ? "Edit Plan" : "Add Plan"}
           onClose={() => setEditorOpen(false)}
+          size="lg"
+          dismissible={!saving}
         >
           <form onSubmit={savePlan} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -967,90 +965,11 @@ export function SubscriptionPlansPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success";
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p
-        className={`mt-2 text-xs font-medium ${
-          hintTone === "success" ? "text-primary" : "text-muted"
-        }`}
-      >
-        {hint}
-      </p>
-    </article>
-  );
-}
-
 function MetaStat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-[11px] tracking-wide text-muted uppercase">{label}</p>
       <p className="mt-0.5 text-sm font-semibold text-navy">{value}</p>
-    </div>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{title}</h3>
-        <div className="mt-4">{children}</div>
-      </div>
     </div>
   );
 }
@@ -1087,39 +1006,14 @@ function ConfirmModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={confirming}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={confirming}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              action === "delete"
-                ? "bg-danger hover:opacity-90"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirming ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={action === "delete" ? "danger" : "primary"}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

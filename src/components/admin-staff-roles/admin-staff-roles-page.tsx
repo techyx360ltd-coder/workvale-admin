@@ -1,20 +1,16 @@
 "use client";
 
-import {
-  FormEvent,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import {
   FieldInput,
   FieldTextarea,
 } from "@/components/companies/form-fields";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createInvite,
@@ -76,48 +72,21 @@ const emptyRoleForm: RoleForm = {
   permissionIds: [],
 };
 
-function StaffStatusPill({ status }: { status: PlatformStaffStatus }) {
-  const styles: Record<PlatformStaffStatus, string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Invited: "bg-[#fff4e5] text-warning",
-    Suspended: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const staffStatusTone: Record<PlatformStaffStatus, PillTone> = {
+  Active: "success",
+  Invited: "warning",
+  Suspended: "danger",
+};
 
-function RoleStatusPill({ status }: { status: PlatformRoleStatus }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        status === "Active"
-          ? "bg-[#e8f9ea] text-primary"
-          : "bg-surface text-muted"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
+const roleStatusTone: Record<PlatformRoleStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
 
-function KindPill({ kind }: { kind: PlatformRoleKind }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        kind === "System"
-          ? "bg-[#e8eef8] text-navy"
-          : "bg-[#eef2ff] text-[#3b5bdb]"
-      }`}
-    >
-      {kind}
-    </span>
-  );
-}
+const roleKindTone: Record<PlatformRoleKind, PillTone> = {
+  System: "navy",
+  Custom: "accent",
+};
 
 export function AdminStaffRolesPage() {
   const [tab, setTab] = useState<AdminStaffRolesTab>("staff");
@@ -524,13 +493,13 @@ export function AdminStaffRolesPage() {
               label="Active"
               value={staffStats.active}
               hint="Can sign in today"
-              hintTone="success"
+              tone="success"
             />
             <StatCard
               label="Invited"
               value={staffStats.invited}
               hint="Pending acceptance"
-              hintTone="info"
+              tone="info"
             />
             <StatCard
               label="Suspended"
@@ -554,13 +523,13 @@ export function AdminStaffRolesPage() {
               label="Custom"
               value={roleStats.custom}
               hint="Created by Super Admins"
-              hintTone="info"
+              tone="info"
             />
             <StatCard
               label="Active roles"
               value={roleStats.active}
               hint="Assignable to staff"
-              hintTone="success"
+              tone="success"
             />
           </>
         )}
@@ -724,7 +693,9 @@ export function AdminStaffRolesPage() {
                           {item.roleName}
                         </td>
                         <td className="px-5 py-4 whitespace-nowrap">
-                          <StaffStatusPill status={item.status} />
+                          <Pill tone={staffStatusTone[item.status]}>
+                            {item.status}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 whitespace-nowrap text-muted">
                           {item.invitedAt}
@@ -839,10 +810,14 @@ export function AdminStaffRolesPage() {
                             </button>
                           </td>
                           <td className="px-5 py-4 whitespace-nowrap">
-                            <KindPill kind={role.kind} />
+                            <Pill tone={roleKindTone[role.kind]}>
+                              {role.kind}
+                            </Pill>
                           </td>
                           <td className="px-5 py-4 whitespace-nowrap">
-                            <RoleStatusPill status={role.status} />
+                            <Pill tone={roleStatusTone[role.status]}>
+                              {role.status}
+                            </Pill>
                           </td>
                           <td className="px-5 py-4 whitespace-nowrap text-muted">
                             {role.memberCount}
@@ -916,8 +891,12 @@ export function AdminStaffRolesPage() {
                       <h3 className="text-base font-semibold text-navy">
                         {selectedRole.name}
                       </h3>
-                      <KindPill kind={selectedRole.kind} />
-                      <RoleStatusPill status={selectedRole.status} />
+                      <Pill tone={roleKindTone[selectedRole.kind]}>
+                        {selectedRole.kind}
+                      </Pill>
+                      <Pill tone={roleStatusTone[selectedRole.status]}>
+                        {selectedRole.status}
+                      </Pill>
                     </div>
                     <p className="mt-2 text-sm text-muted">
                       {selectedRole.description}
@@ -996,7 +975,11 @@ export function AdminStaffRolesPage() {
       </section>
 
       {inviteOpen ? (
-        <Modal title="Invite admin staff" onClose={() => setInviteOpen(false)}>
+        <Modal
+          title="Invite admin staff"
+          onClose={() => setInviteOpen(false)}
+          size="lg"
+        >
           <form onSubmit={submitInvite} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <FieldInput
@@ -1069,6 +1052,7 @@ export function AdminStaffRolesPage() {
             setEditingRole(null);
             setRoleForm(emptyRoleForm);
           }}
+          size="lg"
         >
           <form onSubmit={saveRole} className="space-y-4">
             <FieldInput
@@ -1179,6 +1163,7 @@ export function AdminStaffRolesPage() {
             setChangeRoleTarget(null);
             setChangeRoleId("");
           }}
+          size="lg"
         >
           <div className="space-y-4">
             <p className="text-sm text-muted">
@@ -1293,68 +1278,6 @@ export function AdminStaffRolesPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h3 className="text-lg font-semibold text-navy">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function ConfirmModal({
   heading,
   body,
@@ -1371,35 +1294,13 @@ function ConfirmModal({
   onConfirm: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <h3 className="text-lg font-semibold text-navy">{heading}</h3>
-        <p className="mt-2 text-sm text-muted">{body}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white ${
-              danger
-                ? "bg-danger hover:bg-[#e0352b]"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={heading}
+      description={body}
+      confirmLabel={confirmLabel}
+      tone={danger ? "danger" : "primary"}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

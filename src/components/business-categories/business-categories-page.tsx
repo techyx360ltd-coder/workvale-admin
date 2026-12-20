@@ -2,7 +2,6 @@
 
 import {
   FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -11,7 +10,11 @@ import {
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { FieldInput, FieldTextarea } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createBusinessCategory,
@@ -54,19 +57,10 @@ function mapCategory(category: ApiBusinessCategory): BusinessCategory {
   };
 }
 
-function StatusPill({ status }: { status: CategoryStatus }) {
-  return (
-    <span
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-        status === "Active"
-          ? "bg-[#e8f9ea] text-primary"
-          : "bg-surface text-muted"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
+const categoryStatusTone: Record<CategoryStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
 
 function slugify(value: string) {
   return value
@@ -305,7 +299,7 @@ export function BusinessCategoriesPage() {
           label="Active Categories"
           value={stats.active}
           hint="Available for company registration"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Inactive Categories"
@@ -433,7 +427,9 @@ export function BusinessCategoriesPage() {
                         {category.companiesCount.toLocaleString()}
                       </td>
                       <td className="px-5 py-4">
-                        <StatusPill status={category.status} />
+                        <Pill tone={categoryStatusTone[category.status]}>
+                          {category.status}
+                        </Pill>
                       </td>
                       <td className="px-5 py-4 text-muted">
                         {category.updatedAt}
@@ -491,9 +487,8 @@ export function BusinessCategoriesPage() {
       {editorOpen ? (
         <Modal
           title={editing ? "Edit Category" : "Add Category"}
-          onClose={() => {
-            if (!saving) setEditorOpen(false);
-          }}
+          onClose={() => setEditorOpen(false)}
+          dismissible={!saving}
         >
           <form onSubmit={saveCategory} className="space-y-4">
             <FieldInput
@@ -561,85 +556,6 @@ export function BusinessCategoriesPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success";
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p
-        className={`mt-2 text-xs font-medium ${
-          hintTone === "success" ? "text-primary" : "text-muted"
-        }`}
-      >
-        {hint}
-      </p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative w-full max-w-lg rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{title}</h3>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function ConfirmModal({
   action,
   categoryName,
@@ -672,39 +588,14 @@ function ConfirmModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              action === "delete"
-                ? "bg-danger hover:opacity-90"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {busy ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={action === "delete" ? "danger" : "primary"}
+      busy={busy}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

@@ -9,8 +9,9 @@ import {
 } from "react";
 import Link from "next/link";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   listPlatformActivity,
@@ -337,99 +338,59 @@ export function PlatformActivityPage() {
       </article>
 
       {detailTarget ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="activity-detail-title"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-                  Activity detail
-                </p>
-                <h3
-                  id="activity-detail-title"
-                  className="mt-1 text-lg font-semibold text-navy"
-                >
-                  {detailTarget.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailTarget(null)}
-                aria-label="Close"
-                className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-              >
-                <CloseIcon className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4">
-              <CategoryPill category={detailTarget.category} />
-            </div>
-
-            <dl className="mt-5 space-y-3 text-sm">
-              <DetailRow label="Action" value={detailTarget.action} mono />
-              <DetailRow
-                label="Detail"
-                value={detailTarget.detail ?? "—"}
-              />
-              <DetailRow
-                label="Company"
-                value={
-                  detailTarget.organisationId && detailTarget.organisationName ? (
-                    <Link
-                      href={`/companies/${detailTarget.organisationId}`}
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      {detailTarget.organisationName}
-                    </Link>
-                  ) : (
-                    "Platform-wide"
-                  )
-                }
-              />
-              <DetailRow
-                label="Actor"
-                value={
-                  detailTarget.actorName
-                    ? `${detailTarget.actorName}${
-                        detailTarget.actorEmail
-                          ? ` · ${detailTarget.actorEmail}`
-                          : ""
-                      }`
-                    : "System"
-                }
-              />
-              <DetailRow
-                label="When"
-                value={`${formatRelativeActivityTime(detailTarget.createdAt)} · ${formatActivityDateTime(detailTarget.createdAt)}`}
-              />
-            </dl>
+        <Modal
+          title={
+            <>
+              <span className="block text-xs font-semibold tracking-wide text-muted uppercase">
+                Activity detail
+              </span>
+              <span className="mt-1 block">{detailTarget.title}</span>
+            </>
+          }
+          onClose={() => setDetailTarget(null)}
+        >
+          <div>
+            <CategoryPill category={detailTarget.category} />
           </div>
-        </div>
+
+          <dl className="mt-5 space-y-3 text-sm">
+            <DetailRow label="Action" value={detailTarget.action} mono />
+            <DetailRow label="Detail" value={detailTarget.detail ?? "—"} />
+            <DetailRow
+              label="Company"
+              value={
+                detailTarget.organisationId && detailTarget.organisationName ? (
+                  <Link
+                    href={`/companies/${detailTarget.organisationId}`}
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    {detailTarget.organisationName}
+                  </Link>
+                ) : (
+                  "Platform-wide"
+                )
+              }
+            />
+            <DetailRow
+              label="Actor"
+              value={
+                detailTarget.actorName
+                  ? `${detailTarget.actorName}${
+                      detailTarget.actorEmail
+                        ? ` · ${detailTarget.actorEmail}`
+                        : ""
+                    }`
+                  : "System"
+              }
+            />
+            <DetailRow
+              label="When"
+              value={`${formatRelativeActivityTime(detailTarget.createdAt)} · ${formatActivityDateTime(detailTarget.createdAt)}`}
+            />
+          </dl>
+        </Modal>
       ) : null}
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: number | string;
-  hint: string;
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{value}</p>
-      <p className="mt-2 text-xs font-medium text-muted">{hint}</p>
-    </article>
   );
 }
 

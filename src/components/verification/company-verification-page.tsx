@@ -4,9 +4,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { businessTypeOptions, industryOptions } from "@/lib/add-company-options";
-import { listOrganisations } from "@/lib/api";
+import { getVerificationDocumentCounts, listOrganisations } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import {
   mapOrganisationToVerification,
@@ -16,22 +19,12 @@ import {
   type VerificationTab,
 } from "@/lib/verification";
 
-function StatusPill({ status }: { status: VerificationReviewStatus }) {
-  const styles: Record<VerificationReviewStatus, string> = {
-    "Pending review": "bg-[#fff4e5] text-warning",
-    Verified: "bg-[#e8f9ea] text-primary",
-    Rejected: "bg-[#fdecee] text-danger",
-    "Additional Information Required": "bg-[#eef2ff] text-[#3b5bdb]",
-  };
-
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const reviewStatusTone: Record<VerificationReviewStatus, PillTone> = {
+  "Pending review": "warning",
+  Verified: "success",
+  Rejected: "danger",
+  "Additional Information Required": "accent",
+};
 
 export function CompanyVerificationPage() {
   const router = useRouter();
@@ -51,10 +44,19 @@ export function CompanyVerificationPage() {
   const loadSubmissions = useCallback(async () => {
     setLoading(true);
     try {
-      const organisations = await listOrganisations();
+      const [organisations, counts] = await Promise.all([
+        listOrganisations(),
+        getVerificationDocumentCounts().catch(() => ({}) as Record<string, number>),
+      ]);
       setSubmissions(
         organisations
-          .map(mapOrganisationToVerification)
+          .map((organisation) =>
+            mapOrganisationToVerification(
+              organisation,
+              [],
+              counts[organisation.id] ?? 0,
+            ),
+          )
           .filter((item): item is VerificationSubmission => item !== null),
       );
     } catch (error) {
@@ -181,19 +183,19 @@ export function CompanyVerificationPage() {
           label="Pending review"
           value={stats.pending}
           hint="Awaiting verification"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Verified Companies"
           value={stats.verified}
           hint="Successfully completed verification"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Rejected Submissions"
           value={stats.rejected}
           hint="Declined after review"
-          hintTone="danger"
+          tone="danger"
         />
       </div>
 
@@ -375,7 +377,9 @@ export function CompanyVerificationPage() {
                       </td>
                       <td className="px-5 py-4 text-muted">{item.submittedOn}</td>
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <StatusPill status={item.status} />
+                        <Pill tone={reviewStatusTone[item.status]}>
+                          {item.status}
+                        </Pill>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <button
@@ -407,63 +411,6 @@ export function CompanyVerificationPage() {
           </>
         )}
       </section>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      {actionLabel && onAction ? (
-        <button
-          type="button"
-          onClick={onAction}
-          className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-        >
-          {actionLabel}
-        </button>
-      ) : null}
     </div>
   );
 }

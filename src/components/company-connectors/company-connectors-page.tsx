@@ -6,7 +6,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import {
@@ -14,9 +13,12 @@ import {
   FieldLabel,
   FieldTextarea,
 } from "@/components/companies/form-fields";
-import { CloseIcon } from "@/components/icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   createPlatformIntegration,
   listPlatformIntegrations,
@@ -154,28 +156,11 @@ function mapIntegration(row: ApiPlatformIntegration): CompanyConnectorRecord {
   };
 }
 
-function VisibilityPill({ visibility }: { visibility: ConnectorVisibility }) {
-  const styles: Record<ConnectorVisibility, string> = {
-    visible: "bg-[#e8f9ea] text-primary",
-    hidden: "bg-surface text-muted",
-    coming_soon: "bg-[#eef2ff] text-[#3b5bdb]",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[visibility]}`}
-    >
-      {connectorVisibilityLabel(visibility)}
-    </span>
-  );
-}
-
-function CategoryPill({ category }: { category: string }) {
-  return (
-    <span className="inline-flex whitespace-nowrap rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
-      {category}
-    </span>
-  );
-}
+const visibilityTone: Record<ConnectorVisibility, PillTone> = {
+  visible: "success",
+  hidden: "muted",
+  coming_soon: "accent",
+};
 
 function slugify(value: string) {
   return value
@@ -599,13 +584,13 @@ export function CompanyConnectorsPage() {
           label="Visible"
           value={stats.visible}
           hint="Shown in company Integrations"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Hidden / soon"
           value={stats.hidden + stats.comingSoon}
           hint={`${stats.hidden} hidden · ${stats.comingSoon} coming soon`}
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="Company connections"
@@ -752,8 +737,10 @@ export function CompanyConnectorsPage() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <VisibilityPill visibility={item.visibility} />
-                  <CategoryPill category={item.category} />
+                  <Pill tone={visibilityTone[item.visibility]}>
+                    {connectorVisibilityLabel(item.visibility)}
+                  </Pill>
+                  <Pill>{item.category}</Pill>
                 </div>
 
                 <p className="mt-3 line-clamp-3 flex-1 text-sm text-muted">
@@ -817,13 +804,16 @@ export function CompanyConnectorsPage() {
         <Modal
           title={detailTarget.name}
           onClose={() => setDetailTarget(null)}
+          size="lg"
         >
           <div className="space-y-5">
             <div className="flex items-center gap-3">
               <ConnectorMark item={detailTarget} size="lg" />
               <div className="flex flex-wrap items-center gap-2">
-                <VisibilityPill visibility={detailTarget.visibility} />
-                <CategoryPill category={detailTarget.category} />
+                <Pill tone={visibilityTone[detailTarget.visibility]}>
+                  {connectorVisibilityLabel(detailTarget.visibility)}
+                </Pill>
+                <Pill>{detailTarget.category}</Pill>
               </div>
             </div>
 
@@ -936,10 +926,11 @@ export function CompanyConnectorsPage() {
         <Modal
           title={editing ? `Configure ${editing.name}` : "Add connector"}
           onClose={() => {
-            if (saving) return;
             setEditorOpen(false);
             setEditing(null);
           }}
+          size="lg"
+          dismissible={!saving}
         >
           <form onSubmit={saveConnector} className="space-y-4">
             <p className="text-sm text-muted">
@@ -1295,61 +1286,6 @@ export function CompanyConnectorsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "info"
-        ? "text-[#1769ad]"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
 function DetailField({
   label,
   value,
@@ -1363,39 +1299,6 @@ function DetailField({
     <div className={className}>
       <dt className="text-xs font-medium text-muted">{label}</dt>
       <dd className="mt-1 break-all text-sm font-semibold text-navy">{value}</dd>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h3 className="text-lg font-semibold text-navy">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-primary transition hover:bg-primary/10"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
     </div>
   );
 }
@@ -1436,37 +1339,14 @@ function ConfirmModal({
           };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,28,61,0.18)]"
-      >
-        <h3 className="text-lg font-semibold text-navy">{copy.heading}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${
-              copy.danger
-                ? "bg-danger hover:bg-danger/90"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirming ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.heading}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={copy.danger ? "danger" : "primary"}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

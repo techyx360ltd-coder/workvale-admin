@@ -2,7 +2,6 @@
 
 import {
   FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -12,7 +11,11 @@ import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { FieldSelect } from "@/components/companies/form-fields";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createPlatformInvoice,
@@ -166,22 +169,13 @@ function mapCatalogPlan(plan: ApiSubscriptionPlan): CatalogOption {
   };
 }
 
-function StatusPill({ status }: { status: InvoiceStatus }) {
-  const styles: Record<InvoiceStatus, string> = {
-    Paid: "bg-[#e8f9ea] text-primary",
-    Open: "bg-[#e8f4ff] text-[#1769ad]",
-    Overdue: "bg-[#fff4e5] text-warning",
-    Draft: "bg-surface text-muted",
-    Void: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const invoiceStatusTone: Record<InvoiceStatus, PillTone> = {
+  Paid: "success",
+  Open: "info",
+  Overdue: "warning",
+  Draft: "muted",
+  Void: "danger",
+};
 
 function PlanPill({
   plan,
@@ -217,6 +211,7 @@ export function PlatformInvoicesPage() {
   const [plan, setPlan] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
   const [detailTarget, setDetailTarget] =
     useState<PlatformInvoiceRecord | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -229,13 +224,28 @@ export function PlatformInvoicesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      const apiStatus =
+        status !== "all"
+          ? (status.toLowerCase() as ApiPlatformInvoiceStatus)
+          : quickTab !== "all"
+            ? (quickTab.toLowerCase() as ApiPlatformInvoiceStatus)
+            : undefined;
       const [invoicesResponse, plansResponse, orgsResponse] = await Promise.all([
-        listPlatformInvoices(),
+        listPlatformInvoices({
+          page,
+          limit: pageSize,
+          status: apiStatus,
+          plan: plan !== "all" ? plan : undefined,
+          search: search.trim() || undefined,
+        }),
         listSubscriptionPlans(),
         listOrganisations(),
       ]);
       setInvoices(invoicesResponse.items.map(mapInvoice));
       setServerStats(invoicesResponse.stats);
+      setServerTotal(
+        invoicesResponse.meta?.total ?? invoicesResponse.items.length,
+      );
       setCatalogPlans(plansResponse.map(mapCatalogPlan));
       setOrganisations(
         orgsResponse.filter((org) => org.status !== "draft"),
@@ -248,7 +258,7 @@ export function PlatformInvoicesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, search, status, quickTab, plan]);
 
   useEffect(() => {
     void loadData();
@@ -301,12 +311,10 @@ export function PlatformInvoicesPage() {
     status !== "all" ||
     plan !== "all";
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalItems = hasActiveFilters ? filtered.length : serverTotal;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const paged = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const paged = filtered;
 
   useEffect(() => {
     setPage(1);
@@ -459,21 +467,21 @@ export function PlatformInvoicesPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Paid Revenue"
-          valueLabel={formatInvoiceAmount(stats.paidTotal)}
+          value={formatInvoiceAmount(stats.paidTotal)}
           hint={`${stats.paidCount} paid invoices`}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Outstanding"
-          valueLabel={formatInvoiceAmount(stats.outstanding)}
+          value={formatInvoiceAmount(stats.outstanding)}
           hint={`${stats.openCount} open invoices`}
-          hintTone="info"
+          tone="info"
         />
         <StatCard
           label="Overdue"
           value={stats.overdueCount}
           hint="Need collection follow-up"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Total Invoices"
@@ -633,7 +641,9 @@ export function PlatformInvoicesPage() {
                         <p className="text-xs text-muted">{item.billingCycle}</p>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
-                        <StatusPill status={item.status} />
+                        <Pill tone={invoiceStatusTone[item.status]}>
+                          {item.status}
+                        </Pill>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <p className="font-semibold text-navy">
@@ -710,7 +720,7 @@ export function PlatformInvoicesPage() {
             <TablePagination
               page={currentPage}
               pageSize={pageSize}
-              totalItems={filtered.length}
+              totalItems={totalItems}
               itemLabel="invoices"
               onPageChange={setPage}
               onPageSizeChange={(size) => {
@@ -725,7 +735,8 @@ export function PlatformInvoicesPage() {
       {createOpen ? (
         <Modal
           title="Create Invoice"
-          onClose={() => !saving && setCreateOpen(false)}
+          onClose={() => setCreateOpen(false)}
+          dismissible={!saving}
         >
           <form
             onSubmit={(event) => void saveCreate(event)}
@@ -858,7 +869,9 @@ export function PlatformInvoicesPage() {
                 </p>
                 <p className="text-xs text-muted">{detailTarget.companyEmail}</p>
               </div>
-              <StatusPill status={detailTarget.status} />
+              <Pill tone={invoiceStatusTone[detailTarget.status]}>
+                {detailTarget.status}
+              </Pill>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -918,95 +931,11 @@ export function PlatformInvoicesPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  valueLabel,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value?: number;
-  valueLabel?: string;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "info";
-}) {
-  const hintClass =
-    hintTone === "success"
-      ? "text-primary"
-      : hintTone === "warning"
-        ? "text-warning"
-        : hintTone === "info"
-          ? "text-[#1769ad]"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {valueLabel ?? value?.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-border bg-surface px-4 py-3">
       <p className="text-xs text-muted">{label}</p>
       <p className="mt-1 text-sm font-semibold text-navy">{value}</p>
-    </div>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{title}</h3>
-        <div className="mt-4">{children}</div>
-      </div>
     </div>
   );
 }
@@ -1054,39 +983,15 @@ function ConfirmModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={confirming}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={confirming}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              copy.danger
-                ? "bg-danger hover:opacity-90"
-                : "bg-primary hover:bg-primary-hover"
-            }`}
-          >
-            {confirming ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      cancelLabel="Back"
+      tone={copy.danger ? "danger" : "primary"}
+      busy={confirming}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

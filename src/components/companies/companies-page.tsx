@@ -5,13 +5,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProfileTab } from "@/components/companies/company-detail-page";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   activateOrganisation,
   deactivateOrganisation,
   deleteOrganisation,
-  listOrganisations,
+  listOrganisationsPage,
   suspendOrganisation,
 } from "@/lib/api";
 import {
@@ -32,37 +36,19 @@ function formatEmployees(count: number) {
   return count.toLocaleString();
 }
 
-function VerificationPill({ status }: { status: VerificationStatus }) {
-  const styles: Record<VerificationStatus, string> = {
-    Verified: "bg-[#e8f9ea] text-primary",
-    "Pending review": "bg-[#fff4e5] text-warning",
-    Rejected: "bg-[#fdecee] text-danger",
-    Unverified: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const verificationTone: Record<VerificationStatus, PillTone> = {
+  Verified: "success",
+  "Pending review": "warning",
+  Rejected: "danger",
+  Unverified: "muted",
+};
 
-function AccountPill({ status }: { status: AccountStatus }) {
-  const styles: Record<AccountStatus, string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Inactive: "bg-surface text-muted",
-    Suspended: "bg-[#fdecee] text-danger",
-    Draft: "bg-[#eef2ff] text-[#3b5bdb]",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const accountStatusTone: Record<AccountStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+  Suspended: "danger",
+  Draft: "accent",
+};
 
 export function CompaniesPage() {
   const router = useRouter();
@@ -81,13 +67,39 @@ export function CompaniesPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const [confirmTarget, setConfirmTarget] = useState<CompanyRecord | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
 
   const loadCompanies = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await listOrganisations();
-      setCompanies(data.map(mapOrganisationToCompany));
+      const apiStatus =
+        accountStatus === "Active" || quickTab === "active"
+          ? "active"
+          : accountStatus === "Suspended" || quickTab === "suspended"
+            ? "suspended"
+            : accountStatus === "Inactive"
+              ? "inactive"
+              : accountStatus === "Draft"
+                ? "draft"
+                : undefined;
+      const apiVerification =
+        verification === "Verified"
+          ? "verified"
+          : verification === "Pending review" || quickTab === "pending"
+            ? "pending"
+            : verification === "Rejected"
+              ? "rejected"
+              : undefined;
+      const res = await listOrganisationsPage({
+        page,
+        limit: pageSize,
+        status: apiStatus,
+        verificationStatus: apiVerification,
+        search: search.trim() || undefined,
+      });
+      setCompanies(res.items.map(mapOrganisationToCompany));
+      setServerTotal(res.meta.total);
     } catch (error) {
       toast.error(
         "Could not load companies",
@@ -96,7 +108,7 @@ export function CompaniesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, search, accountStatus, verification, quickTab]);
 
   useEffect(() => {
     void loadCompanies();
@@ -166,12 +178,10 @@ export function CompaniesPage() {
     Boolean(dateJoined) ||
     quickTab !== "all";
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalItems = hasActiveFilters ? filtered.length : serverTotal;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pagedCompanies = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const pagedCompanies = filtered;
 
   useEffect(() => {
     setPage(1);
@@ -331,7 +341,7 @@ export function CompaniesPage() {
           label="Total Companies"
           value={stats.total}
           hint="All registered companies"
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Active Companies"
@@ -342,13 +352,13 @@ export function CompaniesPage() {
           label="Pending review"
           value={stats.pendingVerification}
           hint="Awaiting review"
-          hintTone="warning"
+          tone="warning"
         />
         <StatCard
           label="Suspended Companies"
           value={stats.suspended}
           hint="Access restricted"
-          hintTone="danger"
+          tone="danger"
         />
       </div>
 
@@ -540,10 +550,14 @@ export function CompaniesPage() {
                       <p className="text-xs text-muted">{company.subscriptionStatus}</p>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <VerificationPill status={company.verification} />
+                      <Pill tone={verificationTone[company.verification]}>
+                        {company.verification}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <AccountPill status={company.accountStatus} />
+                      <Pill tone={accountStatusTone[company.accountStatus]}>
+                        {company.accountStatus}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap text-muted">
                       {company.dateJoined}
@@ -622,7 +636,7 @@ export function CompaniesPage() {
             <TablePagination
               page={currentPage}
               pageSize={pageSize}
-              totalItems={filtered.length}
+              totalItems={totalItems}
               itemLabel="companies"
               onPageChange={setPage}
               onPageSizeChange={(size) => {
@@ -649,61 +663,6 @@ export function CompaniesPage() {
           }}
         />
       ) : null}
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
     </div>
   );
 }
@@ -745,39 +704,14 @@ function ConfirmModal({
   }[action];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Cancel"
-        onClick={onCancel}
-      />
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <h3 className="text-lg font-semibold text-navy">{copy.title}</h3>
-        <p className="mt-2 text-sm text-muted">{copy.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              action === "delete"
-                ? "bg-danger hover:opacity-90"
-                : "bg-navy hover:opacity-90"
-            }`}
-          >
-            {busy ? "Working…" : copy.confirm}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title={copy.title}
+      description={copy.body}
+      confirmLabel={copy.confirm}
+      tone={action === "delete" ? "danger" : "primary"}
+      busy={busy}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }

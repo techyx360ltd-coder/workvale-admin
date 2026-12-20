@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { countryOptions, nigeriaStateOptions } from "@/lib/add-company-options";
 import {
@@ -27,18 +30,11 @@ import {
 } from "@/lib/demo-employees";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: EmploymentStatus }) {
-  const styles: Record<EmploymentStatus, string> = {
-    Active: "bg-[#e8f9ea] text-primary",
-    Inactive: "bg-surface text-muted",
-    Terminated: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}>
-      {status}
-    </span>
-  );
-}
+const employmentStatusTone: Record<EmploymentStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+  Terminated: "danger",
+};
 
 function TypePill({ type }: { type: EmploymentType }) {
   return (
@@ -299,7 +295,7 @@ export function EmployeesPage() {
           label="Total Employees"
           value={stats.total}
           hint={loading ? "Loading…" : "Across all companies"}
-          hintTone="success"
+          tone="success"
         />
         <StatCard
           label="Active Employees"
@@ -529,7 +525,11 @@ export function EmployeesPage() {
                         {employee.dateAdded}
                       </td>
                       <td className="px-5 py-4">
-                        <StatusPill status={employee.employmentStatus} />
+                        <Pill
+                          tone={employmentStatusTone[employee.employmentStatus]}
+                        >
+                          {employee.employmentStatus}
+                        </Pill>
                       </td>
                       <td className="px-5 py-4">
                         <div
@@ -605,63 +605,6 @@ export function EmployeesPage() {
           </>
         )}
       </section>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      {actionLabel && onAction ? (
-        <button
-          type="button"
-          onClick={onAction}
-          className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-        >
-          {actionLabel}
-        </button>
-      ) : null}
     </div>
   );
 }
