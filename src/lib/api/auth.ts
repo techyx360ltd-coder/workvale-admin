@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, apiFetch, clearAdminSession, extractErrorMessage, refreshSession, withAppHeaders } from "./client";
+import { API_BASE, ApiError, apiFetch, clearAdminSession, extractErrorMessage, refreshSessionOutcome, withAppHeaders } from "./client";
 import type { ApiErrorBody } from "./client";
 import type { ResendInviteResponse } from "./users";
 
@@ -209,8 +209,14 @@ export function getLoginHistory() {
  */
 export async function fetchAdminMe(): Promise<AdminMe | null> {
   let response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
-  if (response.status === 401 && (await refreshSession())) {
-    response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
+  if (response.status === 401) {
+    const outcome = await refreshSessionOutcome();
+    if (outcome === "unavailable") {
+      throw new ApiError("Unable to reach the server.", 503);
+    }
+    if (outcome === "ok") {
+      response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
+    }
   }
   if (response.status === 401) return null;
   if (!response.ok) {
