@@ -1,4 +1,4 @@
-import { API_BASE, apiFetch, clearAdminSession, extractErrorMessage, refreshSession, withAppHeaders } from "./client";
+import { API_BASE, ApiError, apiFetch, clearAdminSession, extractErrorMessage, refreshSession, withAppHeaders } from "./client";
 import type { ApiErrorBody } from "./client";
 import type { ResendInviteResponse } from "./users";
 
@@ -202,13 +202,20 @@ export function getLoginHistory() {
   );
 }
 
-/** Current signed-in user, or null when there is no valid session. */
+/**
+ * Current signed-in user, or null when the session is genuinely gone (401).
+ * Other failures (network, 5xx, 429) throw, so callers don't mistake a
+ * temporary outage for a signed-out user.
+ */
 export async function fetchAdminMe(): Promise<AdminMe | null> {
   let response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
   if (response.status === 401 && (await refreshSession())) {
     response = await fetch(`${API_BASE}/auth/me`, withAppHeaders());
   }
-  if (!response.ok) return null;
+  if (response.status === 401) return null;
+  if (!response.ok) {
+    throw new ApiError("Unable to reach the server.", response.status);
+  }
   return (await response.json().catch(() => null)) as AdminMe | null;
 }
 

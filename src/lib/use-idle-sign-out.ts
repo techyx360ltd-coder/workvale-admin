@@ -12,6 +12,12 @@ const PING_INTERVAL_MS = 60_000;
 const CHECK_INTERVAL_MS = 15_000;
 const WARNING_BEFORE_MS = 60_000;
 
+/** Records activity that happens outside this tab (e.g. reading a document opened in a new tab). */
+export function markActivity() {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+}
+
 function readLastActivity() {
   const raw = Number(window.localStorage.getItem(LAST_ACTIVITY_KEY));
   return Number.isFinite(raw) && raw > 0 ? raw : Date.now();

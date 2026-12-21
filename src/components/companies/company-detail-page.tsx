@@ -576,8 +576,12 @@ export function CompanyDetailPage({
                                 : "—"}
                             </td>
                             <td className="py-2.5 text-right font-semibold text-navy">
-                              {inv.currency}{" "}
-                              {Number(inv.amount ?? 0).toLocaleString()}
+                              {new Intl.NumberFormat("en-NG", {
+                                style: "currency",
+                                currency: inv.currency || "NGN",
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              }).format(Number(inv.amount ?? 0))}
                             </td>
                           </tr>
                         ))}

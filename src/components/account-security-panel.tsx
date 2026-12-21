@@ -117,14 +117,16 @@ function TwoStepVerificationCard() {
   const remaining = me?.mfaRecoveryCodesRemaining ?? 0;
 
   async function reloadMe() {
-    const next = await fetchAdminMe();
+    const next = await fetchAdminMe().catch(() => null);
     if (next) setMe(next);
   }
 
   useEffect(() => {
-    void fetchAdminMe().then((next) => {
-      if (next) setMe(next);
-    });
+    void fetchAdminMe()
+      .then((next) => {
+        if (next) setMe(next);
+      })
+      .catch(() => undefined);
   }, []);
 
   async function begin(currentCode?: string) {

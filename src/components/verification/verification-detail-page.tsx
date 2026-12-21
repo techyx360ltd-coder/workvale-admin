@@ -14,6 +14,7 @@ import {
   type ApiVerificationDocument,
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { markActivity } from "@/lib/use-idle-sign-out";
 import {
   mapOrganisationToVerification,
   mapVerificationDocument,
@@ -140,6 +141,7 @@ export function VerificationDetailPage({
 
   async function viewDocument(document: VerificationDocument) {
     setDocBusyId(document.id);
+    markActivity();
     try {
       await openVerificationDocument(organisationId, document.id);
     } catch (error) {
