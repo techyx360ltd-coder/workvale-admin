@@ -78,7 +78,7 @@ export const defaultSecuritySettings: SecuritySettingsState = {
   passwordRequireSymbol: true,
   passwordHistory: "5",
   passwordExpiryDays: "90",
-  idleTimeoutMinutes: "30",
+  idleTimeoutMinutes: "240",
   maxConcurrentSessions: "3",
   revokeOnPasswordChange: true,
   lockoutAttempts: "5",

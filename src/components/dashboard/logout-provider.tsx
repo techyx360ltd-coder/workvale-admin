@@ -11,6 +11,7 @@ import {
 } from "react";
 import { LogoutModal } from "@/components/dashboard/logout-modal";
 import { AdminSessionProvider } from "@/components/dashboard/admin-session-provider";
+import { Modal } from "@/components/ui/modal";
 import { type AdminMe, fetchAdminMe, logoutRequest } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { useIdleSignOut } from "@/lib/use-idle-sign-out";
@@ -149,6 +150,41 @@ export function AdminAuthGate({ children }: { children: ReactNode }) {
 }
 
 function IdleSignOut({ timeoutSeconds }: { timeoutSeconds?: number | null }) {
-  useIdleSignOut(timeoutSeconds);
-  return null;
+  const { secondsLeft, staySignedIn, signOutNow } =
+    useIdleSignOut(timeoutSeconds);
+  if (secondsLeft === null) return null;
+  return (
+    <Modal
+      title="Are you still there?"
+      size="sm"
+      onClose={staySignedIn}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={signOutNow}
+            className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-navy hover:bg-surface"
+          >
+            Sign out now
+          </button>
+          <button
+            type="button"
+            onClick={staySignedIn}
+            data-autofocus=""
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+          >
+            Stay signed in
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-muted">
+        For your security, you&apos;ll be signed out in{" "}
+        <span className="font-semibold text-navy">
+          {secondsLeft} second{secondsLeft === 1 ? "" : "s"}
+        </span>{" "}
+        because of inactivity.
+      </p>
+    </Modal>
+  );
 }

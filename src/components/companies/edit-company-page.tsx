@@ -26,11 +26,14 @@ import {
   type AddCompanyFormState,
 } from "@/lib/add-company-options";
 import {
+  getCompanyAdmin,
   getOrganisation,
   listBusinessCategories,
   listSubscriptionPlans,
+  updateCompanyAdmin,
   updateOrganisation,
   type ApiBusinessCategory,
+  type ApiCompanyAdmin,
 } from "@/lib/api";
 import {
   mapOrganisationToAddCompanyForm,
@@ -101,11 +104,91 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
     };
   }, [companyId, router]);
 
+  const [adminUser, setAdminUser] = useState<ApiCompanyAdmin | null>(null);
+  const [adminLoading, setAdminLoading] = useState(true);
+  const [savingAdmin, setSavingAdmin] = useState(false);
+  const [adminForm, setAdminForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    jobTitle: "",
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void getCompanyAdmin(companyId)
+      .then((result) => {
+        if (cancelled) return;
+        setAdminUser(result.user);
+        if (result.user) {
+          setAdminForm({
+            firstName: result.user.firstName,
+            lastName: result.user.lastName,
+            email: result.user.email,
+            phone: result.user.phone ?? "",
+            jobTitle: result.user.jobTitle ?? "",
+          });
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          "Could not load company admin",
+          error instanceof Error ? error.message : "Please try again.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setAdminLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId]);
+
   function update<K extends keyof AddCompanyFormState>(
     key: K,
     value: AddCompanyFormState[K],
   ) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function onSaveAdmin(event: FormEvent) {
+    event.preventDefault();
+    if (
+      !adminForm.firstName.trim() ||
+      !adminForm.lastName.trim() ||
+      !adminForm.email.trim()
+    ) {
+      toast.error(
+        "Missing details",
+        "First name, last name and email are required.",
+      );
+      return;
+    }
+
+    setSavingAdmin(true);
+    try {
+      const result = await updateCompanyAdmin(companyId, {
+        firstName: adminForm.firstName,
+        lastName: adminForm.lastName,
+        email: adminForm.email,
+        phone: adminForm.phone || null,
+        jobTitle: adminForm.jobTitle || null,
+      });
+      setAdminUser(result.user);
+      toast.success(
+        "Company admin updated",
+        "Their details have been saved.",
+      );
+    } catch (error) {
+      toast.error(
+        "Update failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingAdmin(false);
+    }
   }
 
   async function onSubmit(event: FormEvent) {
@@ -157,7 +240,7 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
           Edit Company
         </h1>
         <p className="mt-1.5 text-sm text-muted sm:text-base">
-          Update company profile, subscription, and account settings.
+          Update company profile, company admin, subscription, and account settings.
         </p>
       </div>
 
@@ -396,6 +479,87 @@ export function EditCompanyPage({ companyId }: EditCompanyPageProps) {
             {saving ? "Saving…" : "Save changes"}
           </button>
         </div>
+      </form>
+
+      <form
+        onSubmit={(event) => void onSaveAdmin(event)}
+        className="max-w-4xl space-y-5 rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-6"
+      >
+        <SectionIntro
+          title="Company admin"
+          description="The primary admin who manages this company's workspace. Changing the email also changes their sign-in email."
+        />
+
+        {adminLoading ? (
+          <p className="text-sm text-muted">Loading company admin…</p>
+        ) : !adminUser ? (
+          <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted">
+            This company&apos;s admin hasn&apos;t accepted their invite yet, so
+            there&apos;s no account to edit. Resend the invite from the company
+            page if needed.
+          </p>
+        ) : (
+          <>
+            <p className="text-xs text-muted">
+              Status:{" "}
+              <span className="font-semibold capitalize text-navy">
+                {adminUser.status}
+              </span>
+              {" · "}
+              {adminUser.lastLoginAt
+                ? `Last signed in ${new Date(adminUser.lastLoginAt).toLocaleString()}`
+                : "Has not signed in yet"}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldInput
+                id="adminFirstName"
+                label="First name"
+                required
+                value={adminForm.firstName}
+                onChange={(v) => setAdminForm((p) => ({ ...p, firstName: v }))}
+              />
+              <FieldInput
+                id="adminLastName"
+                label="Last name"
+                required
+                value={adminForm.lastName}
+                onChange={(v) => setAdminForm((p) => ({ ...p, lastName: v }))}
+              />
+              <FieldInput
+                id="adminEmail"
+                label="Email"
+                type="email"
+                required
+                value={adminForm.email}
+                onChange={(v) => setAdminForm((p) => ({ ...p, email: v }))}
+              />
+              <FieldInput
+                id="adminPhone"
+                label="Phone"
+                value={adminForm.phone}
+                onChange={(v) => setAdminForm((p) => ({ ...p, phone: v }))}
+              />
+              <div className="sm:col-span-2">
+                <FieldInput
+                  id="adminJobTitle"
+                  label="Job title"
+                  value={adminForm.jobTitle}
+                  onChange={(v) => setAdminForm((p) => ({ ...p, jobTitle: v }))}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
+              <button
+                type="submit"
+                disabled={savingAdmin}
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-70"
+              >
+                {savingAdmin ? "Saving…" : "Save admin details"}
+              </button>
+            </div>
+          </>
+        )}
       </form>
     </div>
   );

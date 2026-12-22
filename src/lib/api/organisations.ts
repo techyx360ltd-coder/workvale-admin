@@ -267,6 +267,48 @@ export async function updateOrganisation(
   );
 }
 
+export type ApiCompanyAdmin = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  jobTitle: string | null;
+  status: string;
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+
+export type ApiCompanyAdminResponse = { user: ApiCompanyAdmin | null };
+
+export async function getCompanyAdmin(organisationId: string) {
+  return apiFetch<ApiCompanyAdminResponse>(
+    `/organisations/${organisationId}/admin`,
+    { method: "GET" },
+    "Unable to load the company admin.",
+  );
+}
+
+export async function updateCompanyAdmin(
+  organisationId: string,
+  payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string | null;
+    jobTitle?: string | null;
+  },
+) {
+  return apiFetch<ApiCompanyAdminResponse>(
+    `/organisations/${organisationId}/admin`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    "Unable to update the company admin.",
+  );
+}
+
 export async function createOrganisation(payload: CreateOrganisationPayload) {
   return apiFetch<CreateOrganisationResponse>(
     "/organisations",
